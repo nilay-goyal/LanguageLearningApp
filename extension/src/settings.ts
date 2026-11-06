@@ -68,3 +68,9 @@ export const REPORT_MESSAGE = 'subtitle-learning:report';
 export const GRADE_MESSAGE = 'subtitle-learning:grade';
 export const VERIFY_MESSAGE = 'subtitle-learning:verify';
 export const DELETE_MESSAGE = 'subtitle-learning:delete';
+
+// ---- Product: progress and the game layer ----
+/** The learner's progress record (see src/progress). Written only by the background script. */
+export const PROGRESS_KEY = 'progress';
+/** A page sends the background script an action to apply to the progress record. */
+export const PROGRESS_MESSAGE = 'subtitle-learning:progress';

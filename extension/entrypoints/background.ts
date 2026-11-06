@@ -3,6 +3,8 @@
 import type { Grade, MeResponse, OverBudgetResponse, ReportRequest, TelemetryEvent, TranslateRequest, TranslateResponse } from '../../shared/protocol';
 import { API_URL, IS_TESTER } from '../src/config';
 import type { TranslateOutcome } from '../src/learning/session';
+import { type Action, type ActionResult, applyAction, isAction } from '../src/progress/actions';
+import { normalise } from '../src/progress/storage';
 import {
   API_OVERRIDE_KEY,
   DELETE_MESSAGE,
@@ -14,6 +16,8 @@ import {
   INVITE_KEY,
   isEnabledValue,
   LEARNER_KEY,
+  PROGRESS_KEY,
+  PROGRESS_MESSAGE,
   REPORT_MESSAGE,
   REPORTED_KEY,
   SETUP_KEY,
@@ -143,6 +147,19 @@ async function enqueueEvents(events: QueuedEvent[]): Promise<void> {
   await flushEvents();
 }
 
+// ---- Progress ----
+
+/** The only place the progress record is written: one action at a time, so updates can't overwrite each other. */
+async function applyProgress(action: Action): Promise<ActionResult> {
+  return serial(async () => {
+    const stored = await browser.storage.local.get(PROGRESS_KEY);
+    const now = Date.now();
+    const { progress, result } = applyAction(normalise(stored[PROGRESS_KEY], now), action, now);
+    await browser.storage.local.set({ [PROGRESS_KEY]: progress });
+    return result;
+  });
+}
+
 async function deleteEverything(): Promise<boolean> {
   const result = await api('/v1/me/delete', 'POST', {});
   if (!result.ok) return false;
@@ -155,6 +172,14 @@ export default defineBackground(() => {
     switch (message?.type) {
       case TRANSLATE_MESSAGE:
         void translate(message.request as TranslateRequest).then(sendResponse);
+        return true;
+      case PROGRESS_MESSAGE:
+        // Only well-formed actions from our own pages are applied.
+        if (!isAction(message.action)) {
+          sendResponse({});
+          return false;
+        }
+        void applyProgress(message.action).then(sendResponse);
         return true;
       case EVENTS_MESSAGE:
         void enqueueEvents(message.events as QueuedEvent[]).then(() => sendResponse({ ok: true }));
@@ -177,7 +202,8 @@ export default defineBackground(() => {
 
   // First install of the tester build: open the welcome page. In development, reload stale tabs.
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
-    if (IS_TESTER && reason === 'install') await browser.tabs.create({ url: browser.runtime.getURL('/welcome.html') });
+    // The study build opens its consent page; the product opens onboarding.
+    if (reason === 'install') await browser.tabs.create({ url: browser.runtime.getURL(IS_TESTER ? '/welcome.html' : '/onboarding.html') });
     if (import.meta.env.MODE === 'development' && reason === 'update') {
       const tabs = await browser.tabs.query({ url: 'https://www.netflix.com/*' });
       for (const tab of tabs) if (tab.id !== undefined) void browser.tabs.reload(tab.id);

@@ -7,6 +7,8 @@
     "dev": "wxt",
     "build": "wxt build",
     "zip": "wxt zip",
+    "build:tester": "wxt build --mode tester",
+    "zip:tester": "wxt zip --mode tester",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "postinstall": "wxt prepare",
