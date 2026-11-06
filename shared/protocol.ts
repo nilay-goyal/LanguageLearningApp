@@ -159,3 +159,41 @@ export interface MeResponse {
   ok: true;
   label: string | null;
 }
+
+// ---- Word lookup (the hover card) ---------------------------------------------------
+
+/** Asks for the meaning of a French word or phrase as it was used in a line. */
+export interface LookupRequest {
+  lang: Language;
+  /** The French shown. */
+  french: string;
+  /** The English words it replaced. */
+  english: string;
+  /** The English line it came from, for context. Used for the answer, never stored. */
+  line?: string;
+}
+
+export type PartOfSpeech =
+  | 'noun'
+  | 'verb'
+  | 'adjective'
+  | 'adverb'
+  | 'pronoun'
+  | 'determiner'
+  | 'preposition'
+  | 'conjunction'
+  | 'interjection'
+  | 'number'
+  | 'phrase';
+
+export interface LookupResponse {
+  /** The dictionary form: "rater" for "raté". */
+  lemma: string;
+  pos: PartOfSpeech;
+  /** For nouns, otherwise null. */
+  gender: 'm' | 'f' | null;
+  /** Pronunciation in slashes, such as "/ʁa.te/". */
+  ipa: string;
+  /** What it means in this sentence, in a few words. */
+  gloss: string;
+}

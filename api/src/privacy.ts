@@ -36,6 +36,7 @@ export function privacyHtml(contact?: string): string {
 
 <h2>How the translation works</h2>
 <p>The English subtitle lines of what you watch are sent to our server, and from there to OpenAI, to be translated into French. OpenAI is bound by its own terms for how it handles that text. The French that comes back is saved against a fingerprint of each line, never the English itself, so the same line can be reused for the next viewer.</p>
+<p>If you hover a French word to see what it means, that word, the English it replaced and its line are sent to look up the meaning. The answer is saved against a fingerprint of the word and the English it replaced, so neither is kept, and the line is not saved at all.</p>
 
 <h2>Where it is kept, and for how long</h2>
 <p>Data is stored with Cloudflare. Usage data and recall answers are kept for the length of the test and up to 90 days after it, then deleted. Reported lines are deleted once they have been reviewed.</p>

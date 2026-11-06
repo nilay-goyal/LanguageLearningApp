@@ -74,3 +74,12 @@ CREATE TABLE IF NOT EXISTS suppressed (
   unit_end INTEGER NOT NULL,
   PRIMARY KEY (version, lang, video, hash, unit_start, unit_end)
 ) WITHOUT ROWID;
+
+-- Word meanings shown on hover. The key is a hash of the French and the English it replaced, so neither is stored.
+CREATE TABLE IF NOT EXISTS lookups (
+  version INTEGER NOT NULL,
+  lang TEXT NOT NULL,
+  key TEXT NOT NULL,
+  result TEXT NOT NULL,
+  PRIMARY KEY (version, lang, key)
+) WITHOUT ROWID;

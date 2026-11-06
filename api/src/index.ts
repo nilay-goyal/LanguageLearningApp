@@ -9,6 +9,7 @@ import type { LineResult, MeResponse, OverBudgetResponse, TranslateResponse } fr
 import { authenticate, type Tester } from './auth';
 import { storeEvents } from './events';
 import { GradeRequestSchema, gradeAnswers } from './grade';
+import { LOOKUP_VERSION, lookUp, lookupKey, LookupRequestSchema } from './lookup';
 import { OpenAIError, translateBatchOpenAI } from './openai';
 import { PROMPT_VERSION } from './prompt';
 import { privacyHtml } from './privacy';
@@ -168,6 +169,33 @@ async function grade(request: Request, env: Env, tester: Tester): Promise<Respon
   }
 }
 
+/** The meaning of one French word or phrase, for the hover card. Repeats come from storage and cost nothing. */
+async function lookup(request: Request, env: Env, tester: Tester): Promise<Response> {
+  let body;
+  try {
+    body = LookupRequestSchema.parse(await readJson(request));
+  } catch {
+    return json({ error: 'bad_request' }, 400);
+  }
+  const key = await lookupKey(body.french, body.english);
+  const stored = await env.DB.prepare('SELECT result FROM lookups WHERE version = ? AND lang = ? AND key = ?').bind(LOOKUP_VERSION, body.lang, key).first<string>('result');
+  if (stored) return json(JSON.parse(stored));
+
+  if (await overLimit(env, tester)) return json({ error: 'over_budget' } satisfies OverBudgetResponse, 429);
+  try {
+    const outcome = await lookUp(env.OPENAI_API_KEY ?? '', body);
+    await env.DB.batch([
+      ...spendStatements(env, tester, outcome.costUsd),
+      env.DB.prepare('INSERT OR REPLACE INTO lookups (version, lang, key, result) VALUES (?, ?, ?, ?)').bind(LOOKUP_VERSION, body.lang, key, JSON.stringify(outcome.result)),
+    ]);
+    return json(outcome.result);
+  } catch (error) {
+    console.error('Lookup failed', error instanceof OpenAIError ? error.status : '');
+    const limited = error instanceof OpenAIError && error.status === 429;
+    return json({ error: limited ? 'rate_limited' : 'upstream' }, limited ? 429 : 502);
+  }
+}
+
 async function deleteMyData(env: Env, tester: Tester): Promise<Response> {
   // The development token isn't a person, so there's nothing of theirs to delete.
   if (tester.dev) return json({ error: 'bad_request' }, 400);
@@ -195,6 +223,7 @@ export default {
       '/v1/events': 'POST',
       '/v1/report': 'POST',
       '/v1/grade': 'POST',
+      '/v1/lookup': 'POST',
     };
     if (routes[url.pathname] !== request.method) return json({ error: 'not_found' }, 404);
 
@@ -208,6 +237,8 @@ export default {
         return deleteMyData(env, tester);
       case '/v1/translate':
         return translate(request, env, tester);
+      case '/v1/lookup':
+        return lookup(request, env, tester);
       case '/v1/grade':
         return grade(request, env, tester);
       case '/v1/events':
