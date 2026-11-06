@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>V4 popup: how it works</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#121212}a:hover{color:#121212}
+</style>
+</helmet>
+<div style="width: 360px; height: 600px; position: relative; overflow: hidden; border-radius: 24px; font-family: Inter, system-ui, sans-serif; color: #121212">
+  <div aria-hidden="true" style="position: absolute; inset: 0; pointer-events: none">
+    <dc-import name="V3Home" hint-size="360px,600px"></dc-import>
+  </div>
+  <div aria-hidden="true" style="position: absolute; inset: 0; background: rgba(18,18,18,0.55)"></div>
+
+  <div role="dialog" aria-modal="true" aria-labelledby="hiw-title" style="position: absolute; left: 12px; right: 12px; top: 62px; bottom: 12px; background: #F6F3EC; border: 2px solid #121212; border-radius: 32px; padding: 34px 22px 20px; box-sizing: border-box; display: flex; flex-direction: column">
+    <svg width="96" height="80" viewBox="0 0 96 80" aria-hidden="true" style="position: absolute; left: 50%; top: -52px; transform: translateX(-50%)">
+      <g fill="#121212" stroke="#121212" stroke-width="5"><circle cx="48" cy="20" r="16"/><circle cx="66" cy="38" r="16"/><circle cx="48" cy="56" r="16"/><circle cx="30" cy="38" r="16"/></g>
+      <g fill="#FF6A3D"><circle cx="48" cy="20" r="16"/><circle cx="66" cy="38" r="16"/><circle cx="48" cy="56" r="16"/><circle cx="30" cy="38" r="16"/><circle cx="48" cy="38" r="20"/></g>
+      <circle cx="41" cy="35" r="5" fill="#FFFFFF" stroke="#121212" stroke-width="2"/><circle cx="42" cy="36" r="2.5" fill="#121212"/>
+      <circle cx="55" cy="35" r="5" fill="#FFFFFF" stroke="#121212" stroke-width="2"/><circle cx="56" cy="36" r="2.5" fill="#121212"/>
+      <path d="M43 45 Q48 50 53 45" stroke="#121212" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+      <g transform="rotate(-12 51 12)"><ellipse cx="51" cy="12" rx="19" ry="7" fill="#121212"/><circle cx="53" cy="4" r="3" fill="#121212"/></g>
+    </svg>
+
+    <h2 id="hiw-title" style="margin: 0; text-align: center; font-family: 'Bricolage Grotesque', sans-serif; font-size: 30px; font-weight: 600; line-height: 1.05; letter-spacing: -1px">How it works</h2>
+    <p style="margin: 6px 0 0; text-align: center; font-size: 14px; opacity: 0.7">Three things, then you're set.</p>
+
+    <ol style="list-style: none; margin: 22px 0 0; padding: 0; display: flex; flex-direction: column; gap: 18px; position: relative">
+      <li style="display: flex; gap: 14px; align-items: flex-start">
+        <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" style="flex: none"><g fill="#FFE04A" stroke="#121212" stroke-width="2"><circle cx="22" cy="11" r="10"/><circle cx="33" cy="22" r="10"/><circle cx="22" cy="33" r="10"/><circle cx="11" cy="22" r="10"/></g><circle cx="22" cy="22" r="12" fill="#FFE04A"/><text x="22" y="28" text-anchor="middle" font-family="Bricolage Grotesque, sans-serif" font-size="17" font-weight="700" fill="#121212">1</text></svg>
+        <div>
+          <div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 19px; font-weight: 700; letter-spacing: -0.3px">Open any show on Netflix</div>
+          <div style="font-size: 14px; line-height: 1.4; margin-top: 2px; opacity: 0.8">We turn on by ourselves. Nothing to set up.</div>
+        </div>
+      </li>
+      <li style="display: flex; gap: 14px; align-items: flex-start">
+        <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" style="flex: none"><g fill="#DCCBFF" stroke="#121212" stroke-width="2"><circle cx="22" cy="11" r="10"/><circle cx="33" cy="22" r="10"/><circle cx="22" cy="33" r="10"/><circle cx="11" cy="22" r="10"/></g><circle cx="22" cy="22" r="12" fill="#DCCBFF"/><text x="22" y="28" text-anchor="middle" font-family="Bricolage Grotesque, sans-serif" font-size="17" font-weight="700" fill="#121212">2</text></svg>
+        <div>
+          <div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 19px; font-weight: 700; letter-spacing: -0.3px">Watch like normal</div>
+          <div style="font-size: 14px; line-height: 1.4; margin-top: 2px; opacity: 0.8">Hover a <span style="color: #121212; background: #DCCBFF; border-radius: 6px; padding: 0 4px; font-weight: 600" lang="fr">coloured</span> word for its meaning. Hold <span style="display: inline-block; border: 1.5px solid #121212; border-radius: 5px; padding: 0 5px; font-size: 12px; font-weight: 700; line-height: 18px">E</span> for the full line in English.</div>
+        </div>
+      </li>
+      <li style="display: flex; gap: 14px; align-items: flex-start">
+        <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" style="flex: none"><g fill="#FF6A3D" stroke="#121212" stroke-width="2"><circle cx="22" cy="11" r="10"/><circle cx="33" cy="22" r="10"/><circle cx="22" cy="33" r="10"/><circle cx="11" cy="22" r="10"/></g><circle cx="22" cy="22" r="12" fill="#FF6A3D"/><text x="22" y="28" text-anchor="middle" font-family="Bricolage Grotesque, sans-serif" font-size="17" font-weight="700" fill="#121212">3</text></svg>
+        <div>
+          <div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 19px; font-weight: 700; letter-spacing: -0.3px">Come back tomorrow</div>
+          <div style="font-size: 14px; line-height: 1.4; margin-top: 2px; opacity: 0.8">20 min a day keeps your streak alive and grows your flower.</div>
+        </div>
+      </li>
+    </ol>
+
+    <a href="HoverCard.dc.html" style="margin-top: auto; height: 56px; box-sizing: border-box; border-radius: 999px; background: #121212; color: #FFFFFF; text-decoration: none; display: flex; align-items: center; justify-content: space-between; padding: 0 24px; font-size: 16px; font-weight: 500">Got it, open Netflix
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l5 5-5 5M11 5l5 5-5 5" stroke="#FFFFFF" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+    <a href="V3Home.dc.html" style="margin-top: 4px; min-height: 44px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; color: #121212">Maybe later</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":600}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

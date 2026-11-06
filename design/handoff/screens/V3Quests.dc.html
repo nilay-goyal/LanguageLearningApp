@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>V3 popup: quests</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#121212}a:hover{color:#121212}
+</style>
+</helmet>
+<div style="width: 360px; height: 600px; box-sizing: border-box; background: #FF6A3D; border-radius: 24px; position: relative; overflow: hidden; font-family: Inter, system-ui, sans-serif; color: #121212">
+  <div style="display: flex; align-items: center; padding: 16px 18px 0">
+    <span style="flex: 1; font-size: 13px; font-weight: 600">Quests</span>
+    <span style="font-size: 12px; font-weight: 600; background: rgba(255,255,255,0.45); border-radius: 999px; padding: 4px 10px">New ones in 9 h</span>
+  </div>
+  <h1 style="margin: 8px 18px 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 30px; font-weight: 600; line-height: 1.08; letter-spacing: -1px">{{left}} left today,
+    <span style="display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; background: #121212; color: #FFFFFF; border-radius: 999px; padding: 2px 14px 4px 8px; margin-bottom: 4px">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><g fill="#7D8FFF"><rect x="8" y="1" width="4" height="18" rx="2"/><rect x="8" y="1" width="4" height="18" rx="2" transform="rotate(45 10 10)"/><rect x="8" y="1" width="4" height="18" rx="2" transform="rotate(90 10 10)"/><rect x="8" y="1" width="4" height="18" rx="2" transform="rotate(135 10 10)"/></g></svg>+{{pot}}</span> up for grabs
+  </h1>
+
+  <div style="display: flex; align-items: center; gap: 12px; padding: 14px 16px 0 10px">
+    <svg width="132" height="132" viewBox="0 0 132 132" role="img" aria-label="November prize: a scarf for your flower" style="flex: none">
+      <g fill="#121212" stroke="#121212" stroke-width="6"><circle cx="106" cy="66" r="20"/><circle cx="94.3" cy="94.3" r="20"/><circle cx="66" cy="106" r="20"/><circle cx="37.7" cy="94.3" r="20"/><circle cx="26" cy="66" r="20"/><circle cx="37.7" cy="37.7" r="20"/><circle cx="66" cy="26" r="20"/><circle cx="94.3" cy="37.7" r="20"/></g>
+      <g fill="#FFE04A"><circle cx="106" cy="66" r="20"/><circle cx="94.3" cy="94.3" r="20"/><circle cx="66" cy="106" r="20"/><circle cx="37.7" cy="94.3" r="20"/><circle cx="26" cy="66" r="20"/><circle cx="37.7" cy="37.7" r="20"/><circle cx="66" cy="26" r="20"/><circle cx="94.3" cy="37.7" r="20"/><circle cx="66" cy="66" r="44"/></g>
+      <g fill="#121212" stroke="#121212" stroke-width="4"><circle cx="66" cy="44" r="12"/><circle cx="80" cy="58" r="12"/><circle cx="66" cy="72" r="12"/><circle cx="52" cy="58" r="12"/></g>
+      <g fill="#FF6A3D"><circle cx="66" cy="44" r="12"/><circle cx="80" cy="58" r="12"/><circle cx="66" cy="72" r="12"/><circle cx="52" cy="58" r="12"/><circle cx="66" cy="58" r="14"/></g>
+      <circle cx="61" cy="56" r="2.4" fill="#121212"/><circle cx="71" cy="56" r="2.4" fill="#121212"/>
+      <path d="M62 62 Q66 66 70 62" stroke="#121212" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+      <path d="M71 80 L77 96 L70 97 L66 82Z" fill="#2D4BFF" stroke="#121212" stroke-width="2" stroke-linejoin="round"/>
+      <rect x="51" y="76" width="30" height="10" rx="5" fill="#2D4BFF" stroke="#121212" stroke-width="2"/>
+      <path d="M59 77 V85 M66 77 V85 M73 77 V85" stroke="#FFFFFF" stroke-width="1.6"/>
+    </svg>
+    <div style="flex: 1">
+      <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase">November challenge</div>
+      <div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 22px; font-weight: 700; line-height: 1.05; margin-top: 3px">Watch 15 hours, win the scarf</div>
+      <div style="margin-top: 8px; height: 10px; border-radius: 5px; background: rgba(18,18,18,0.15); overflow: hidden"><div style="width: 60%; height: 100%; background: #121212; border-radius: 5px"></div></div>
+      <div style="font-size: 12px; margin-top: 4px">9 of 15 h · 24 days left</div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px; padding: 18px 14px 0">
+    <sc-for list="{{quests}}" as="q" hint-placeholder-count="3">
+      <button onClick="{{q.tap}}" aria-label="{{q.aria}}" style="{{q.wrap}}">
+        <span style="{{q.fill}}"></span>
+        <span style="position: relative; flex: 1; display: flex; flex-direction: column; align-items: flex-start; text-align: left">
+          <span style="font-size: 14px; font-weight: 700">{{q.t}}</span>
+          <span style="font-size: 12px; opacity: 0.8">{{q.prog}}</span>
+        </span>
+        <span style="{{q.chip}}">{{q.reward}}</span>
+      </button>
+    </sc-for>
+  </div>
+
+  <nav aria-label="Sections" style="position: absolute; left: 0; right: 0; bottom: 0; height: 70px">
+    <svg width="360" height="70" viewBox="0 0 360 70" aria-hidden="true" style="position: absolute; left: 0; top: 0"><path d="M0 16 C36 4 72 4 112 12 C152 20 186 22 226 12 C266 2 314 4 360 14 V70 H0 Z" fill="#F6F3EC"/><path d="M0 16 C36 4 72 4 112 12 C152 20 186 22 226 12 C266 2 314 4 360 14" fill="none" stroke="#121212" stroke-width="2"/></svg>
+    <div style="position: relative; display: flex; justify-content: space-around; align-items: flex-end; height: 100%; padding: 0 6px 12px; box-sizing: border-box">
+      <a href="V3Home.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Home</span></a>
+      <a href="V3Words.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Words</span></a>
+      <a href="V3Journey.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Journey</span></a>
+      <a href="V3Quests.dc.html" aria-current="page" aria-label="Quests, 2 quests to do" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 1; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 700; letter-spacing: -0.3px"><svg width="14" height="14" viewBox="0 0 18 18" aria-hidden="true"><g fill="#FF6A3D" stroke="#121212" stroke-width="1.4"><circle cx="9" cy="4.6" r="3.6"/><circle cx="13.4" cy="9" r="3.6"/><circle cx="9" cy="13.4" r="3.6"/><circle cx="4.6" cy="9" r="3.6"/></g><circle cx="9" cy="9" r="3" fill="#FF6A3D"/></svg><span>Quests<sup style="font-family: Inter, sans-serif; font-size: 10px; font-weight: 700; color: #FF5C5C; margin-left: 1px">2</sup></span></a>
+      <a href="V3Closet.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Wardrobe</span></a>
+    </div>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":600}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { claimed: false }; }
+  renderVals() {
+    const s = this.state;
+    const Q = [
+      { id: 'goal', t: 'Hit your daily goal', prog: '14 of 20 min', pct: 70, gems: 10, color: '#FFE04A', r: -1.5 },
+      { id: 'save', t: 'Save 5 new words', prog: 'Done!', pct: 100, gems: 5, color: '#DCCBFF', r: 1, done: true },
+      { id: 'check', t: 'Ace a quick check', prog: '1 of 3 right', pct: 33, gems: 15, color: '#FFB4D2', r: -0.8 }
+    ];
+    const open = Q.filter((q) => !q.done).length;
+    return {
+      left: open === 1 ? '1 quest' : open + ' quests',
+      pot: Q.filter((q) => !q.done).reduce((a, q) => a + q.gems, 0),
+      quests: Q.map((q) => {
+        const claimable = q.done && !s.claimed;
+        const claimed = q.done && s.claimed;
+        return {
+          t: q.t, prog: claimed ? 'Claimed' : q.prog,
+          reward: claimable ? 'Claim +' + q.gems : (claimed ? '✓ +' + q.gems : '+' + q.gems),
+          aria: q.t + ', ' + q.prog + (claimable ? '. Tap to claim ' + q.gems + ' gems' : ''),
+          wrap: 'position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px; width: 100%; height: 58px; box-sizing: border-box; padding: 0 8px 0 18px; border-radius: 999px; border: 2.5px solid #121212; background: #F6F3EC; color: #121212; font-family: Inter, sans-serif; cursor: pointer; transform: rotate(' + q.r + 'deg); ' + (claimable ? '' : ''),
+          fill: 'position: absolute; left: 0; top: 0; bottom: 0; width: ' + q.pct + '%; background: ' + q.color + ';' + (q.pct < 100 ? ' border-right: 2.5px solid #121212;' : ''),
+          chip: 'position: relative; height: 38px; display: flex; align-items: center; padding: 0 12px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; ' + (claimable ? 'background: #121212; color: #FFFFFF;' : 'background: rgba(255,255,255,0.75); color: #121212;'),
+          tap: () => { if (claimable) this.setState({ claimed: true }); }
+        };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>

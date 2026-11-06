@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>End-of-episode card</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#121212}a:hover{color:#121212}
+</style>
+</helmet>
+<div style="width: 760px; height: 460px; box-sizing: border-box; background: #1E2228; border-radius: 16px; position: relative; overflow: hidden; font-family: Inter, system-ui, sans-serif; color: #121212">
+  <div style="position: absolute; left: 28px; top: 28px; width: 320px; height: 180px; border-radius: 14px; background: #2B313A"></div>
+  <p style="position: absolute; left: 28px; top: 222px; margin: 0; color: #FFFFFF; opacity: 0.7; font-size: 13px">Credits rolling</p>
+
+  <div style="position: absolute; right: 18px; top: 18px; bottom: 18px; width: 372px; background: #DCCBFF; border-radius: 30px; padding: 20px 20px 18px; box-sizing: border-box; display: flex; flex-direction: column">
+    <div style="display: flex; align-items: center; gap: 12px">
+      <svg width="54" height="54" viewBox="0 0 54 54" aria-hidden="true">
+        <g fill="#FFE04A" stroke="#121212" stroke-width="2"><circle cx="27" cy="11" r="10"/><circle cx="40.9" cy="19" r="10"/><circle cx="40.9" cy="35" r="10"/><circle cx="27" cy="43" r="10"/><circle cx="13.1" cy="35" r="10"/><circle cx="13.1" cy="19" r="10"/></g>
+        <circle cx="27" cy="27" r="13" fill="#FFE04A"/>
+        <path d="M21 25 Q23 22 25 25 M29 25 Q31 22 33 25" stroke="#121212" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <path d="M22 31 Q27 36 32 31" stroke="#121212" stroke-width="2" fill="none" stroke-linecap="round"/>
+      </svg>
+      <div style="flex: 1">
+        <div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.05">Goal done!</div>
+        <div style="font-size: 13px; margin-top: 2px">+24 min · streak now <b>13 days</b></div>
+      </div>
+      <span style="background: #121212; color: #FFE04A; border-radius: 999px; padding: 6px 10px; font-size: 12px; font-weight: 700">+10 gems</span>
+    </div>
+
+    <div style="margin-top: 14px; background: #FFE04A; border-radius: 22px; padding: 12px 14px; display: flex; align-items: center; gap: 10px">
+      <span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 34px; font-weight: 700; letter-spacing: -1px">41%</span>
+      <span style="font-size: 13px; line-height: 1.35; flex: 1">understood without help, <b>up 6</b> since last week</span>
+    </div>
+
+    <p style="margin: 14px 0 8px; font-size: 13px; font-weight: 600">Quick check: what does <i lang="fr">raté</i> mean?</p>
+    <div style="display: flex; gap: 6px; flex-wrap: wrap">
+      <sc-for list="{{answers}}" as="a" hint-placeholder-count="3">
+        <button onClick="{{a.pick}}" style="{{a.style}}">{{a.l}}</button>
+      </sc-for>
+    </div>
+    <sc-if value="{{answered}}" hint-placeholder-val="{{ false }}">
+      <p style="margin: 8px 0 0; font-size: 12px; font-weight: 600">{{feedback}}</p>
+    </sc-if>
+
+    <div style="margin-top: auto; display: flex; align-items: center; gap: 6px">
+      <span style="font-size: 12px; font-weight: 600; margin-right: 2px">This episode was</span>
+      <sc-for list="{{ratings}}" as="r" hint-placeholder-count="3">
+        <button onClick="{{r.pick}}" style="{{r.style}}">{{r.l}}</button>
+      </sc-for>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":760,"height":460}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { ans: null, rate: 'right' }; }
+  renderVals() {
+    const s = this.state;
+    const chip = 'height: 40px; border-radius: 999px; padding: 0 14px; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; ';
+    const answers = [['missed', true], ['raised', false], ['rated', false]];
+    const ratings = [['easy', 'Too easy'], ['right', 'Just right'], ['hard', 'Too hard']];
+    return {
+      answers: answers.map((a) => {
+        let st = 'background: #FFFFFF; color: #121212; border: 1.5px solid transparent;';
+        if (s.ans === a[0]) st = a[1] ? 'background: #121212; color: #FFFFFF; border: 1.5px solid #121212;' : 'background: transparent; color: #121212; border: 1.5px dashed #121212;';
+        return { l: a[0], style: chip + st, pick: () => this.setState({ ans: a[0] }) };
+      }),
+      answered: s.ans !== null,
+      feedback: s.ans === 'missed' ? 'Nice. 3 of 3 this week, +5 gems.' : 'Close! It means "missed". We\'ll show it again tomorrow.',
+      ratings: ratings.map((r) => ({
+        l: r[1],
+        style: 'height: 34px; border-radius: 999px; padding: 0 10px; font-family: Inter, sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; ' + (s.rate === r[0] ? 'background: #121212; color: #FFFFFF; border: none;' : 'background: transparent; color: #121212; border: 1.5px solid rgba(18,18,18,0.35);'),
+        pick: () => this.setState({ rate: r[0] })
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>

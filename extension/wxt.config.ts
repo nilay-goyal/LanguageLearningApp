@@ -10,6 +10,14 @@ const cliMode = modeFlag >= 0 ? process.argv[modeFlag + 1] : undefined;
 export default defineConfig({
   srcDir: '.',
   outDir: cliMode === 'tester-test' ? '.output-test' : '.output',
+  hooks: {
+    // The UI gallery is for development only, so it is left out of every other build.
+    'entrypoints:found': (wxt, infos) => {
+      if (wxt.config.mode === 'development') return;
+      const at = infos.findIndex((entry) => entry.name === 'gallery');
+      if (at >= 0) infos.splice(at, 1);
+    },
+  },
   vite: () => ({
     plugins: [preact()],
     // Shown on the development label, to tell builds apart.

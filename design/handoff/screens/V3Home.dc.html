@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>V3 popup: home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#121212}a:hover{color:#121212}
+</style>
+</helmet>
+<div style="width: 360px; height: 600px; box-sizing: border-box; background: #FFE04A; border-radius: 24px; position: relative; overflow: hidden; font-family: Inter, system-ui, sans-serif; color: #121212">
+  <div style="display: flex; align-items: center; gap: 6px; padding: 14px 14px 0">
+    <button aria-label="Learning French, change language" style="display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 10px; border-radius: 999px; border: 1.5px solid #121212; background: transparent; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600; color: #121212; cursor: pointer">French
+      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5L5 6.5l3-3" stroke="#121212" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button onClick="{{toggle}}" aria-pressed="{{onP}}" style="{{onStyle}}"><span style="{{onDot}}"></span>{{onLabel}}</button>
+    <span style="flex: 1"></span>
+    <button aria-label="320 gems, open wardrobe" style="display: flex; align-items: center; gap: 5px; height: 36px; padding: 0 12px 0 9px; border-radius: 999px; border: none; background: #121212; color: #FFFFFF; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600; cursor: pointer">
+      <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><g fill="#7D8FFF"><rect x="8" y="1" width="4" height="18" rx="2"/><rect x="8" y="1" width="4" height="18" rx="2" transform="rotate(45 10 10)"/><rect x="8" y="1" width="4" height="18" rx="2" transform="rotate(90 10 10)"/><rect x="8" y="1" width="4" height="18" rx="2" transform="rotate(135 10 10)"/></g></svg>320</button>
+  </div>
+
+  <h1 style="margin: 18px 20px 0; font-family: 'Bricolage Grotesque', sans-serif; font-size: 34px; font-weight: 600; line-height: 1.08; letter-spacing: -1.1px">You're on a
+    <span style="display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; background: #121212; color: #FFFFFF; border-radius: 999px; padding: 3px 14px 3px 6px; margin-bottom: 4px">
+      <span style="width: 32px; height: 32px; border-radius: 50%; background: #FF6A3D; display: inline-flex; align-items: center; justify-content: center"><svg width="16" height="18" viewBox="0 0 20 24" aria-hidden="true"><path d="M10 1c2 5 8 7 8 13.5a8 8 0 0 1-16 0c0-3.6 2-5.6 4-7.3 0 2.6 1.5 4 3 4C8.4 8 8.2 4.6 10 1z" fill="#121212"/></svg></span>12 day</span><br>streak
+  </h1>
+
+  <div style="position: relative; height: 288px; margin-top: 2px">
+    <a href="V3Closet.dc.html" aria-label="Your flower, level 14 Bud, 14 of 20 minutes today. Open the wardrobe" style="position: absolute; left: 30px; top: 0; display: block; width: 300px; height: 280px">
+      <svg width="300" height="280" viewBox="0 0 300 280" aria-hidden="true">
+        <circle cx="150" cy="128" r="112" stroke="#121212" stroke-opacity="0.12" stroke-width="10" fill="none"/>
+        <circle cx="150" cy="128" r="112" stroke="#121212" stroke-width="10" fill="none" stroke-linecap="round" stroke-dasharray="493 704" transform="rotate(-90 150 128)"/>
+        <circle cx="43.5" cy="162.6" r="9" fill="#FF6A3D" stroke="#121212" stroke-width="3.5"/>
+        <path d="M150 198 V150" stroke="#121212" stroke-width="4" stroke-linecap="round"/>
+        <path d="M150 178 C140 166 128 168 125 176 C135 183 144 183 150 178Z M150 170 C160 158 172 160 175 168 C165 175 156 175 150 170Z" fill="#7BC67E" stroke="#121212" stroke-width="2.5" stroke-linejoin="round"/>
+        <g fill="#121212" stroke="#121212" stroke-width="6"><circle cx="150" cy="76" r="30"/><circle cx="184" cy="110" r="30"/><circle cx="150" cy="144" r="30"/><circle cx="116" cy="110" r="30"/></g>
+        <g fill="#FF6A3D"><circle cx="150" cy="76" r="30"/><circle cx="184" cy="110" r="30"/><circle cx="150" cy="144" r="30"/><circle cx="116" cy="110" r="30"/><circle cx="150" cy="110" r="36"/></g>
+        <circle cx="137" cy="106" r="9" fill="#FFFFFF" stroke="#121212" stroke-width="2.5"/><circle cx="139" cy="107" r="4.5" fill="#121212"/>
+        <circle cx="163" cy="106" r="9" fill="#FFFFFF" stroke="#121212" stroke-width="2.5"/><circle cx="165" cy="107" r="4.5" fill="#121212"/>
+        <path d="M141 122 Q150 131 159 122" stroke="#121212" stroke-width="3" fill="none" stroke-linecap="round"/>
+        <circle cx="127" cy="121" r="4.5" fill="#FFB4D2"/><circle cx="173" cy="121" r="4.5" fill="#FFB4D2"/>
+        <g transform="rotate(-12 156 60)"><ellipse cx="156" cy="60" rx="36" ry="13" fill="#121212"/><circle cx="160" cy="45" r="5" fill="#121212"/></g>
+        <path d="M102 196 H198 L192 214 H108 Z" fill="#2D4BFF" stroke="#121212" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M110 214 H190 L180 262 H120 Z" fill="#2D4BFF" stroke="#121212" stroke-width="3" stroke-linejoin="round"/>
+        <text x="150" y="244" text-anchor="middle" font-family="Bricolage Grotesque, sans-serif" font-size="17" font-weight="700" fill="#FFFFFF" letter-spacing="0.5">LVL 14</text>
+        <path d="M262 26 C263 34 266 37 274 38 C266 39 263 42 262 50 C261 42 258 39 250 38 C258 37 261 34 262 26Z" fill="#FFFFFF" stroke="#121212" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M26 30 C27 36 29 38 35 39 C29 40 27 42 26 48 C25 42 23 40 17 39 C23 38 25 36 26 30Z" fill="#121212"/>
+        <path d="M254 212 C254 206 262 206 262 211 C262 206 270 206 270 212 C270 218 262 222 262 225 C262 222 254 218 254 212Z" fill="#FF5C5C" stroke="#121212" stroke-width="1.6"/>
+      </svg>
+    </a>
+    <div style="position: absolute; left: 10px; top: 186px; transform: rotate(-6deg); background: #FFFFFF; border: 2px solid #121212; border-radius: 16px; padding: 4px 10px; font-size: 12px; pointer-events: none"><b style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px">14/20</b> min</div>
+    <div style="position: absolute; right: 8px; top: 108px; transform: rotate(7deg); background: #DCCBFF; border: 2px solid #121212; border-radius: 16px; padding: 4px 10px; font-size: 12px; font-weight: 600; pointer-events: none">Bud · 160 XP<br>to Lvl 15</div>
+  </div>
+
+  <a href="HoverCard.dc.html" style="position: absolute; left: 14px; right: 14px; bottom: 84px; display: flex; align-items: center; gap: 12px; background: #121212; color: #FFFFFF; text-decoration: none; border-radius: 999px; height: 60px; padding: 0 8px 0 20px">
+    <span style="flex: 1; display: flex; flex-direction: column"><span style="font-size: 15px; font-weight: 600">Resume Lupin · S1 E3</span><span style="font-size: 12px; opacity: 0.7">6 min saves today's streak</span></span>
+    <span style="width: 44px; height: 44px; border-radius: 50%; background: #FF6A3D; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true"><path d="M4 2.5v9l7.5-4.5z" fill="#121212"/></svg></span>
+  </a>
+
+  <nav aria-label="Sections" style="position: absolute; left: 0; right: 0; bottom: 0; height: 70px">
+    <svg width="360" height="70" viewBox="0 0 360 70" aria-hidden="true" style="position: absolute; left: 0; top: 0"><path d="M0 16 C36 4 72 4 112 12 C152 20 186 22 226 12 C266 2 314 4 360 14 V70 H0 Z" fill="#F6F3EC"/><path d="M0 16 C36 4 72 4 112 12 C152 20 186 22 226 12 C266 2 314 4 360 14" fill="none" stroke="#121212" stroke-width="2"/></svg>
+    <div style="position: relative; display: flex; justify-content: space-around; align-items: flex-end; height: 100%; padding: 0 6px 12px; box-sizing: border-box">
+      <a href="V3Home.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 1; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 700; letter-spacing: -0.3px"><svg width="14" height="14" viewBox="0 0 18 18" aria-hidden="true"><g fill="#FF6A3D" stroke="#121212" stroke-width="1.4"><circle cx="9" cy="4.6" r="3.6"/><circle cx="13.4" cy="9" r="3.6"/><circle cx="9" cy="13.4" r="3.6"/><circle cx="4.6" cy="9" r="3.6"/></g><circle cx="9" cy="9" r="3" fill="#FF6A3D"/></svg><span>Home</span></a>
+      <a href="V3Words.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Words</span></a>
+      <a href="V3Journey.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Journey</span></a>
+      <a href="V3Quests.dc.html" aria-label="Quests, 2 quests to do" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Quests<sup style="font-family: Inter, sans-serif; font-size: 10px; font-weight: 700; color: #FF5C5C; margin-left: 1px">2</sup></span></a>
+      <a href="V3Closet.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Wardrobe</span></a>
+    </div>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":600}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { on: true }; }
+  renderVals() {
+    const on = this.state.on;
+    return {
+      onP: on ? 'true' : 'false',
+      onLabel: on ? 'On' : 'Paused',
+      toggle: () => this.setState({ on: !on }),
+      onStyle: 'display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 10px; border-radius: 999px; border: none; font-family: Inter, sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; ' + (on ? 'background: #FFFFFF; color: #121212;' : 'background: rgba(18,18,18,0.12); color: #121212;'),
+      onDot: 'width: 10px; height: 10px; border-radius: 50%; display: block; background: ' + (on ? '#3DBE6B' : '#8A8A8A') + ';'
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>V3 popup: words</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#121212}a:hover{color:#121212}
+</style>
+</helmet>
+<div style="width: 360px; height: 600px; box-sizing: border-box; background: #FFB4D2; border-radius: 24px; position: relative; overflow: hidden; font-family: Inter, system-ui, sans-serif; color: #121212">
+  <div style="display: flex; align-items: center; gap: 8px; padding: 16px 18px 0">
+    <span style="font-size: 13px; font-weight: 600; flex: 1">Your words</span>
+    <span style="font-size: 12px; font-weight: 600; background: #FFFFFF; border: 1.5px solid #121212; border-radius: 999px; padding: 4px 10px">+18 this week</span>
+  </div>
+
+  <div style="display: flex; align-items: flex-end; padding: 0 12px 0 18px; height: 112px">
+    <div style="flex: 1">
+      <div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 96px; font-weight: 700; line-height: 0.88; letter-spacing: -5px">342</div>
+      <div style="font-size: 14px; font-weight: 600; margin-top: 6px">words you know</div>
+    </div>
+    <svg width="120" height="110" viewBox="0 0 120 110" aria-hidden="true">
+      <path d="M60 106 C60 92 58 84 52 76" stroke="#121212" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <g transform="rotate(28 44 60)">
+        <g fill="#121212" stroke="#121212" stroke-width="5"><circle cx="44" cy="44" r="11"/><circle cx="57" cy="57" r="11"/><circle cx="44" cy="70" r="11"/><circle cx="31" cy="57" r="11"/></g>
+        <g fill="#FF6A3D"><circle cx="44" cy="44" r="11"/><circle cx="57" cy="57" r="11"/><circle cx="44" cy="70" r="11"/><circle cx="31" cy="57" r="11"/><circle cx="44" cy="57" r="13"/></g>
+        <path d="M38 55 H42 M46 55 H50" stroke="#121212" stroke-width="2" stroke-linecap="round"/>
+        <path d="M40 63 Q44 60 48 63" stroke="#121212" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+      </g>
+      <g transform="rotate(-24 92 26)">
+        <rect x="76" y="16" width="34" height="24" rx="8" fill="#2D4BFF" stroke="#121212" stroke-width="2.5"/>
+        <path d="M78 24 L60 16" stroke="#121212" stroke-width="5" stroke-linecap="round"/>
+        <path d="M108 20 C120 18 120 36 108 34" stroke="#121212" stroke-width="2.5" fill="none"/>
+      </g>
+      <path d="M60 32 q2 5 0 7 q-2-2 0-7z M66 40 q2 5 0 7 q-2-2 0-7z M56 44 q2 5 0 7 q-2-2 0-7z" fill="#2D4BFF"/>
+    </svg>
+  </div>
+
+  <button style="margin: 16px 14px 0; width: calc(100% - 28px); height: 56px; border-radius: 999px; border: none; background: #121212; color: #FFFFFF; display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 20px; font-family: Inter, sans-serif; cursor: pointer">
+    <span style="display: flex; flex-direction: column; align-items: flex-start"><span style="font-size: 15px; font-weight: 600">Water 3 wilting words</span><span style="font-size: 12px; opacity: 0.7">2 min · counts toward today's goal</span></span>
+    <span style="width: 42px; height: 42px; border-radius: 50%; background: #FF6A3D; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8M7 3l3 3-3 3" stroke="#121212" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+  </button>
+
+  <p style="margin: 16px 18px 0; font-size: 12px; opacity: 0.75">Saved from your shows. Tap one to flip it.</p>
+  <div style="position: relative; height: 236px; margin: 8px 12px 0">
+    <sc-for list="{{words}}" as="w" hint-placeholder-count="9">
+      <button onClick="{{w.flip}}" aria-label="{{w.aria}}" style="{{w.style}}">{{w.shown}}</button>
+    </sc-for>
+  </div>
+
+  <nav aria-label="Sections" style="position: absolute; left: 0; right: 0; bottom: 0; height: 70px">
+    <svg width="360" height="70" viewBox="0 0 360 70" aria-hidden="true" style="position: absolute; left: 0; top: 0"><path d="M0 16 C36 4 72 4 112 12 C152 20 186 22 226 12 C266 2 314 4 360 14 V70 H0 Z" fill="#F6F3EC"/><path d="M0 16 C36 4 72 4 112 12 C152 20 186 22 226 12 C266 2 314 4 360 14" fill="none" stroke="#121212" stroke-width="2"/></svg>
+    <div style="position: relative; display: flex; justify-content: space-around; align-items: flex-end; height: 100%; padding: 0 6px 12px; box-sizing: border-box">
+      <a href="V3Home.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Home</span></a>
+      <a href="V3Words.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 1; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 700; letter-spacing: -0.3px"><svg width="14" height="14" viewBox="0 0 18 18" aria-hidden="true"><g fill="#FF6A3D" stroke="#121212" stroke-width="1.4"><circle cx="9" cy="4.6" r="3.6"/><circle cx="13.4" cy="9" r="3.6"/><circle cx="9" cy="13.4" r="3.6"/><circle cx="4.6" cy="9" r="3.6"/></g><circle cx="9" cy="9" r="3" fill="#FF6A3D"/></svg><span>Words</span></a>
+      <a href="V3Journey.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Journey</span></a>
+      <a href="V3Quests.dc.html" aria-label="Quests, 2 quests to do" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Quests<sup style="font-family: Inter, sans-serif; font-size: 10px; font-weight: 700; color: #FF5C5C; margin-left: 1px">2</sup></span></a>
+      <a href="V3Closet.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Wardrobe</span></a>
+    </div>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":600}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { flipped: 'raté' }; }
+  renderVals() {
+    const s = this.state;
+    const W = [
+      { fr: 'la plage', en: 'the beach', x: 4, y: 4, r: -4, fs: 22, bg: '#FFFFFF' },
+      { fr: 'raté', en: 'missed', x: 190, y: 0, r: 6, fs: 20, wilt: true },
+      { fr: "d'accord", en: 'okay', x: 104, y: 60, r: -2, fs: 26, bg: '#FFE04A' },
+      { fr: 'bouffer', en: 'to eat (slang)', x: 0, y: 78, r: 5, fs: 18, wilt: true },
+      { fr: 'la gare', en: 'station', x: 248, y: 74, r: -6, fs: 18, bg: '#DCCBFF' },
+      { fr: 'tout de suite', en: 'right away', x: 18, y: 138, r: 3, fs: 20, bg: '#FFFFFF' },
+      { fr: 'le boulot', en: 'work, job', x: 200, y: 134, r: -3, fs: 18, bg: '#2D4BFF', light: true },
+      { fr: 'génial', en: 'brilliant', x: 96, y: 190, r: -5, fs: 22, bg: '#DCCBFF' },
+      { fr: 'un truc', en: 'a thing', x: 226, y: 190, r: 4, fs: 18, wilt: true }
+    ];
+    return {
+      words: W.map((w) => {
+        const f = s.flipped === w.fr;
+        let look;
+        if (f) look = 'background: #121212; color: #FFFFFF; border: 2px solid #121212; font-family: Inter, sans-serif; font-size: 15px; font-weight: 600;';
+        else if (w.wilt) look = 'background: #FF6A3D; color: #121212; border: 2px dashed #121212; font-family: \'Bricolage Grotesque\', sans-serif; font-size: ' + w.fs + 'px; font-weight: 600;';
+        else look = 'background: ' + w.bg + '; color: ' + (w.light ? '#FFFFFF' : '#121212') + '; border: 2px solid #121212; font-family: \'Bricolage Grotesque\', sans-serif; font-size: ' + w.fs + 'px; font-weight: 600;';
+        return {
+          shown: f ? w.en : w.fr,
+          aria: w.fr + (w.wilt ? ', wilting' : '') + '. ' + (f ? 'Means ' + w.en : 'Tap to see the meaning'),
+          style: 'position: absolute; left: ' + w.x + 'px; top: ' + w.y + 'px; transform: rotate(' + w.r + 'deg); min-height: 44px; padding: 6px 14px; border-radius: 999px; white-space: nowrap; letter-spacing: -0.3px; cursor: pointer; ' + look,
+          flip: () => this.setState({ flipped: f ? null : w.fr })
+        };
+      })
+    };
+  }
+}
+</script>
+</body>
+</html>

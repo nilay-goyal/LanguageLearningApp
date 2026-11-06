@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>V3 popup: wardrobe</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#121212}a:hover{color:#121212}
+</style>
+</helmet>
+<div style="width: 360px; height: 600px; box-sizing: border-box; background: #DCCBFF; border-radius: 24px; position: relative; overflow: hidden; font-family: Inter, system-ui, sans-serif; color: #121212">
+  <div style="display: flex; align-items: center; gap: 10px; padding: 14px 14px 0">
+    <a href="V3Home.dc.html" aria-label="Back to home" style="width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,0.55)"><svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path d="M11 4L6 9l5 5" stroke="#121212" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+    <h1 style="margin: 0; flex: 1; font-family: 'Bricolage Grotesque', sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -0.8px">Wardrobe</h1>
+    <span aria-live="polite" style="display: flex; align-items: center; gap: 5px; height: 36px; padding: 0 12px 0 9px; border-radius: 999px; background: #121212; color: #FFFFFF; font-size: 13px; font-weight: 600">
+      <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><g fill="#7D8FFF"><rect x="8" y="1" width="4" height="18" rx="2"/><rect x="8" y="1" width="4" height="18" rx="2" transform="rotate(45 10 10)"/><rect x="8" y="1" width="4" height="18" rx="2" transform="rotate(90 10 10)"/><rect x="8" y="1" width="4" height="18" rx="2" transform="rotate(135 10 10)"/></g></svg>{{gems}}</span>
+  </div>
+
+  <div style="position: relative; height: 230px; display: flex; justify-content: center">
+    <svg width="210" height="220" viewBox="0 0 220 230" role="img" aria-label="Your flower wearing: {{wearing}}" style="margin-top: 6px">
+      <ellipse cx="110" cy="214" rx="74" ry="13" fill="#121212" opacity="0.15"/>
+      <ellipse cx="110" cy="208" rx="70" ry="12" fill="#F6F3EC" stroke="#121212" stroke-width="3"/>
+      <path d="M110 206 V160" stroke="#121212" stroke-width="4" stroke-linecap="round"/>
+      <path d="M110 190 C100 178 88 180 85 188 C95 195 104 195 110 190Z" fill="#7BC67E" stroke="#121212" stroke-width="2.5" stroke-linejoin="round"/>
+      <sc-if value="{{hp}}" hint-placeholder-val="{{ false }}">
+        <path d="M58 112 C58 22 162 22 162 112" stroke="#121212" stroke-width="7" fill="none" stroke-linecap="round"/>
+      </sc-if>
+      <g fill="#121212" stroke="#121212" stroke-width="6"><circle cx="110" cy="76" r="30"/><circle cx="144" cy="110" r="30"/><circle cx="110" cy="144" r="30"/><circle cx="76" cy="110" r="30"/></g>
+      <g fill="#FF6A3D"><circle cx="110" cy="76" r="30"/><circle cx="144" cy="110" r="30"/><circle cx="110" cy="144" r="30"/><circle cx="76" cy="110" r="30"/><circle cx="110" cy="110" r="36"/></g>
+      <circle cx="97" cy="106" r="9" fill="#FFFFFF" stroke="#121212" stroke-width="2.5"/><circle cx="99" cy="107" r="4.5" fill="#121212"/>
+      <circle cx="123" cy="106" r="9" fill="#FFFFFF" stroke="#121212" stroke-width="2.5"/><circle cx="125" cy="107" r="4.5" fill="#121212"/>
+      <path d="M100 122 Q110 132 120 122" stroke="#121212" stroke-width="3" fill="none" stroke-linecap="round"/>
+      <circle cx="87" cy="121" r="4.5" fill="#FFB4D2"/><circle cx="133" cy="121" r="4.5" fill="#FFB4D2"/>
+      <sc-if value="{{sg}}" hint-placeholder-val="{{ false }}">
+        <g><rect x="80" y="96" width="27" height="19" rx="8" fill="#121212"/><rect x="113" y="96" width="27" height="19" rx="8" fill="#121212"/><path d="M106 102 H114" stroke="#121212" stroke-width="3"/><path d="M85 101 l6 0" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/><path d="M118 101 l6 0" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/></g>
+      </sc-if>
+      <sc-if value="{{sc}}" hint-placeholder-val="{{ false }}">
+        <g><path d="M120 176 L132 208 L118 210 L110 180Z" fill="#2D4BFF" stroke="#121212" stroke-width="3" stroke-linejoin="round"/><rect x="80" y="164" width="60" height="18" rx="9" fill="#2D4BFF" stroke="#121212" stroke-width="3"/><path d="M94 166 V180 M108 166 V180 M122 166 V180" stroke="#FFFFFF" stroke-width="2.5"/></g>
+      </sc-if>
+      <sc-if value="{{hp}}" hint-placeholder-val="{{ false }}">
+        <g><rect x="46" y="94" width="22" height="36" rx="10" fill="#2D4BFF" stroke="#121212" stroke-width="3"/><rect x="152" y="94" width="22" height="36" rx="10" fill="#2D4BFF" stroke="#121212" stroke-width="3"/></g>
+      </sc-if>
+      <sc-if value="{{be}}" hint-placeholder-val="{{ true }}">
+        <g transform="rotate(-12 116 60)"><ellipse cx="116" cy="60" rx="36" ry="13" fill="#121212"/><circle cx="120" cy="45" r="5" fill="#121212"/></g>
+      </sc-if>
+      <sc-if value="{{ph}}" hint-placeholder-val="{{ false }}">
+        <g><path d="M90 60 L116 4 L140 56 Z" fill="#FF5C5C" stroke="#121212" stroke-width="3" stroke-linejoin="round"/><circle cx="108" cy="40" r="3.5" fill="#FFFFFF"/><circle cx="122" cy="28" r="3.5" fill="#FFFFFF"/><circle cx="124" cy="46" r="3.5" fill="#FFFFFF"/><circle cx="116" cy="4" r="7" fill="#FFE04A" stroke="#121212" stroke-width="2.5"/></g>
+      </sc-if>
+      <sc-if value="{{cr}}" hint-placeholder-val="{{ false }}">
+        <g><path d="M80 62 L84 26 L100 44 L110 18 L120 44 L136 26 L140 62 Z" fill="#FFE04A" stroke="#121212" stroke-width="3" stroke-linejoin="round"/><circle cx="110" cy="52" r="4.5" fill="#FF5C5C" stroke="#121212" stroke-width="2"/></g>
+      </sc-if>
+      <path d="M26 40 C27 48 30 51 38 52 C30 53 27 56 26 64 C25 56 22 53 14 52 C22 51 25 48 26 40Z" fill="#FFFFFF" stroke="#121212" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M196 120 C197 126 199 128 205 129 C199 130 197 132 196 138 C195 132 193 130 187 129 C193 128 195 126 196 120Z" fill="#121212"/>
+    </svg>
+    <sc-if value="{{hasMsg}}" hint-placeholder-val="{{ false }}">
+      <div aria-live="polite" style="position: absolute; left: 50%; bottom: 0; transform: translateX(-50%) rotate(-2deg); white-space: nowrap; background: #FFFFFF; border: 2px solid #121212; border-radius: 16px; padding: 5px 12px; font-size: 12px; font-weight: 600">{{msg}}</div>
+    </sc-if>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 10px; padding: 14px 16px 0">
+    <sc-for list="{{items}}" as="it" hint-placeholder-count="6">
+      <button onClick="{{it.tap}}" aria-label="{{it.aria}}" style="border: none; background: transparent; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; font-family: Inter, sans-serif; color: #121212">
+        <span style="{{it.bubble}}">
+          <sc-if value="{{it.isBe}}" hint-placeholder-val="{{ false }}"><svg width="46" height="30" viewBox="76 36 84 40" aria-hidden="true"><g transform="rotate(-12 116 60)"><ellipse cx="116" cy="60" rx="36" ry="13" fill="#121212"/><circle cx="120" cy="45" r="5" fill="#121212"/></g></svg></sc-if>
+          <sc-if value="{{it.isSg}}" hint-placeholder-val="{{ false }}"><svg width="48" height="20" viewBox="78 92 64 26" aria-hidden="true"><rect x="80" y="96" width="27" height="19" rx="8" fill="#121212"/><rect x="113" y="96" width="27" height="19" rx="8" fill="#121212"/><path d="M106 102 H114" stroke="#121212" stroke-width="3"/></svg></sc-if>
+          <sc-if value="{{it.isPh}}" hint-placeholder-val="{{ false }}"><svg width="34" height="44" viewBox="84 -6 62 70" aria-hidden="true"><path d="M90 60 L116 4 L140 56 Z" fill="#FF5C5C" stroke="#121212" stroke-width="3" stroke-linejoin="round"/><circle cx="116" cy="4" r="7" fill="#FFE04A" stroke="#121212" stroke-width="2.5"/></svg></sc-if>
+          <sc-if value="{{it.isSc}}" hint-placeholder-val="{{ false }}"><svg width="46" height="38" viewBox="76 160 66 54" aria-hidden="true"><path d="M120 176 L132 208 L118 210 L110 180Z" fill="#2D4BFF" stroke="#121212" stroke-width="3" stroke-linejoin="round"/><rect x="80" y="164" width="60" height="18" rx="9" fill="#2D4BFF" stroke="#121212" stroke-width="3"/></svg></sc-if>
+          <sc-if value="{{it.isCr}}" hint-placeholder-val="{{ false }}"><svg width="44" height="34" viewBox="76 14 68 52" aria-hidden="true"><path d="M80 62 L84 26 L100 44 L110 18 L120 44 L136 26 L140 62 Z" fill="#FFE04A" stroke="#121212" stroke-width="3" stroke-linejoin="round"/></svg></sc-if>
+          <sc-if value="{{it.isHp}}" hint-placeholder-val="{{ false }}"><svg width="46" height="40" viewBox="42 30 136 104" aria-hidden="true"><path d="M58 112 C58 22 162 22 162 112" stroke="#121212" stroke-width="8" fill="none" stroke-linecap="round"/><rect x="46" y="94" width="22" height="36" rx="10" fill="#2D4BFF" stroke="#121212" stroke-width="3"/><rect x="152" y="94" width="22" height="36" rx="10" fill="#2D4BFF" stroke="#121212" stroke-width="3"/></svg></sc-if>
+          <sc-if value="{{it.locked}}" hint-placeholder-val="{{ false }}"><span style="position: absolute; right: -2px; top: -2px; width: 24px; height: 24px; border-radius: 50%; background: #121212; display: flex; align-items: center; justify-content: center"><svg width="12" height="12" viewBox="0 0 22 22" aria-hidden="true"><path d="M7 10V7a4 4 0 0 1 8 0v3M5 10h12v9H5z" stroke="#FFFFFF" stroke-width="2.4" fill="none" stroke-linejoin="round"/></svg></span></sc-if>
+        </span>
+        <span style="{{it.tagStyle}}">{{it.tag}}</span>
+      </button>
+    </sc-for>
+  </div>
+
+  <nav aria-label="Sections" style="position: absolute; left: 0; right: 0; bottom: 0; height: 70px">
+    <svg width="360" height="70" viewBox="0 0 360 70" aria-hidden="true" style="position: absolute; left: 0; top: 0"><path d="M0 16 C36 4 72 4 112 12 C152 20 186 22 226 12 C266 2 314 4 360 14 V70 H0 Z" fill="#F6F3EC"/><path d="M0 16 C36 4 72 4 112 12 C152 20 186 22 226 12 C266 2 314 4 360 14" fill="none" stroke="#121212" stroke-width="2"/></svg>
+    <div style="position: relative; display: flex; justify-content: space-around; align-items: flex-end; height: 100%; padding: 0 6px 12px; box-sizing: border-box">
+      <a href="V3Home.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Home</span></a>
+      <a href="V3Words.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Words</span></a>
+      <a href="V3Journey.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Journey</span></a>
+      <a href="V3Quests.dc.html" aria-label="Quests, 2 quests to do" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 0.5; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 600; letter-spacing: -0.3px"><span style="display: block; height: 14px"></span><span>Quests<sup style="font-family: Inter, sans-serif; font-size: 10px; font-weight: 700; color: #FF5C5C; margin-left: 1px">2</sup></span></a>
+      <a href="V3Closet.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 52px; min-height: 44px; justify-content: flex-end; text-decoration: none; color: #121212; opacity: 1; font-family: 'Bricolage Grotesque', sans-serif; font-size: 15px; font-weight: 700; letter-spacing: -0.3px"><svg width="14" height="14" viewBox="0 0 18 18" aria-hidden="true"><g fill="#FF6A3D" stroke="#121212" stroke-width="1.4"><circle cx="9" cy="4.6" r="3.6"/><circle cx="13.4" cy="9" r="3.6"/><circle cx="9" cy="13.4" r="3.6"/><circle cx="4.6" cy="9" r="3.6"/></g><circle cx="9" cy="9" r="3" fill="#FF6A3D"/></svg><span>Wardrobe</span></a>
+    </div>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":600}}'>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { gems: 320, owned: { be: true, sg: true }, wear: { hat: 'be', eyes: null, neck: null }, msg: 'Tap to try things on' };
+  }
+  renderVals() {
+    const s = this.state;
+    const I = [
+      { id: 'be', name: 'Beret', slot: 'hat', bg: '#FFFFFF' },
+      { id: 'sg', name: 'Sunglasses', slot: 'eyes', bg: '#FFE04A' },
+      { id: 'ph', name: 'Party hat', slot: 'hat', price: 150, bg: '#FFB4D2' },
+      { id: 'sc', name: 'Scarf', slot: 'neck', unlock: 'Watch 15 h', prog: '9/15 h', bg: '#F6F3EC' },
+      { id: 'cr', name: 'Crown', slot: 'hat', price: 500, bg: '#FF6A3D' },
+      { id: 'hp', name: 'Headphones', slot: 'hat', unlock: 'Lvl 20', bg: '#F6F3EC' }
+    ];
+    const worn = (id) => s.wear.hat === id || s.wear.eyes === id || s.wear.neck === id;
+    const names = I.filter((i) => worn(i.id)).map((i) => i.name.toLowerCase());
+    const chip = 'font-size: 11px; font-weight: 700; border-radius: 999px; padding: 3px 9px; ';
+    const items = I.map((it) => {
+      const own = !!s.owned[it.id];
+      const on = worn(it.id);
+      let tag, tagStyle, aria;
+      if (on) { tag = 'Wearing'; tagStyle = chip + 'background: #121212; color: #FFFFFF;'; aria = it.name + ', wearing. Tap to take off'; }
+      else if (own) { tag = 'Owned'; tagStyle = chip + 'background: rgba(255,255,255,0.6); color: #121212;'; aria = it.name + ', owned. Tap to wear'; }
+      else if (it.price) { tag = '◆ ' + it.price; tagStyle = chip + 'background: #2D4BFF; color: #FFFFFF;'; aria = it.name + ', ' + it.price + ' gems'; }
+      else { tag = it.unlock + (it.prog ? ' · ' + it.prog : ''); tagStyle = chip + 'background: transparent; color: #121212; border: 1.5px dashed #121212; font-weight: 600;'; aria = it.name + ', locked: ' + it.unlock; }
+      return {
+        tag: tag, tagStyle: tagStyle, aria: aria, locked: !own && !it.price,
+        isBe: it.id === 'be', isSg: it.id === 'sg', isPh: it.id === 'ph', isSc: it.id === 'sc', isCr: it.id === 'cr', isHp: it.id === 'hp',
+        bubble: 'position: relative; width: 76px; height: 76px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: ' + it.bg + '; ' +
+          (on ? 'border: 3px solid #121212; transform: rotate(-4deg);' : 'border: 2px solid rgba(18,18,18,0.25);') + (!own && !it.price ? ' opacity: 0.7;' : ''),
+        tap: () => {
+          if (own) {
+            const w = Object.assign({}, s.wear);
+            w[it.slot] = on ? null : it.id;
+            this.setState({ wear: w, msg: on ? 'Took off the ' + it.name.toLowerCase() : 'Looking good!' });
+          } else if (it.price) {
+            if (s.gems >= it.price) {
+              const o = Object.assign({}, s.owned); o[it.id] = true;
+              const w = Object.assign({}, s.wear); w[it.slot] = it.id;
+              this.setState({ gems: s.gems - it.price, owned: o, wear: w, msg: 'New ' + it.name.toLowerCase() + '! −' + it.price + ' gems' });
+            } else {
+              this.setState({ msg: (it.price - s.gems) + ' more gems. Finish a quest!' });
+            }
+          } else {
+            this.setState({ msg: it.name + ' unlocks at ' + it.unlock.replace('Watch ', '') + (it.prog ? ' (' + it.prog + ')' : '') });
+          }
+        }
+      };
+    });
+    return {
+      gems: s.gems, items: items, msg: s.msg, hasMsg: !!s.msg,
+      wearing: names.length ? names.join(', ') : 'nothing',
+      be: s.wear.hat === 'be', ph: s.wear.hat === 'ph', cr: s.wear.hat === 'cr', hp: s.wear.hat === 'hp',
+      sg: s.wear.eyes === 'sg', sc: s.wear.neck === 'sc'
+    };
+  }
+}
+</script>
+</body>
+</html>

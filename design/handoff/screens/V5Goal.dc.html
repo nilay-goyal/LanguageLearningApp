@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>V5 onboarding: daily goal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..700&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#121212}a:hover{color:#121212}
+</style>
+</helmet>
+<div style="width: 360px; height: 600px; box-sizing: border-box; background: #FFB4D2; border-radius: 32px; padding: 22px 22px 22px; display: flex; flex-direction: column; font-family: Inter, system-ui, sans-serif; color: #121212; overflow: hidden; position: relative">
+  <div style="display: flex; align-items: center; gap: 16px">
+    <a href="V5Level.dc.html" aria-label="Back" style="width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(18,18,18,0.08)"><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M11 4L6 9l5 5" stroke="#121212" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+    <div style="flex: 1; height: 8px; border-radius: 4px; background: rgba(18,18,18,0.12); overflow: hidden" aria-label="Step 4 of 5"><div style="width: 80%; height: 100%; background: #121212; border-radius: 4px"></div></div>
+    <span style="font-size: 13px; font-weight: 500">4/5</span>
+  </div>
+
+  <h1 style="margin: 18px 0 0; font-family: 'Bricolage Grotesque', sans-serif; font-weight: 600; font-size: 36px; line-height: 1.06; letter-spacing: -1.1px">I'll watch
+    <span style="display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; background: #121212; color: #FFE04A; border-radius: 999px; padding: 3px 14px 3px 7px; font-size: 25px; letter-spacing: -0.6px; margin-bottom: 4px">
+      <svg width="24" height="24" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5c1.6 4 6 5.6 6 10.5a6 6 0 0 1-12 0c0-2.8 1.5-4.3 3-5.6 0 2 1.2 3 2.2 3C8.6 7 8.6 4.3 10 1.5z" fill="#FF6A3D"/></svg>{{min}} min</span><br>a day
+  </h1>
+  <p style="margin: 8px 0 0; font-size: 14px; line-height: 1.4">{{hint}}</p>
+
+  <div style="height: 262px; margin-top: 8px"><div style="position: relative; height: 326px; width: 384px; transform: scale(0.8); transform-origin: 0 0; margin-left: 4px">
+    <svg width="40" height="40" viewBox="0 0 24 24" aria-hidden="true" style="position: absolute; left: 160px; top: 140px"><path d="M12 1 C13 9 15 11 23 12 C15 13 13 15 12 23 C11 15 9 13 1 12 C9 11 11 9 12 1Z" fill="#FFFFFF" stroke="#121212" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" style="position: absolute; right: 2px; top: 150px"><path d="M0 6 C0 -2 10 -2 10 5 C10 -2 20 -2 20 6 C20 13 10 18 10 20 C10 18 0 13 0 6Z" fill="#121212"/></svg>
+
+    <button onClick="{{a.pick}}" aria-pressed="{{a.p}}" style="position: absolute; left: 4px; top: 18px; width: 136px; height: 136px; border: none; background: transparent; padding: 0; cursor: pointer; transform: rotate(-8deg) scale({{a.scale}}); transition: transform 320ms cubic-bezier(.3,1.6,.5,1)">
+      <svg width="136" height="136" viewBox="0 0 100 100" aria-hidden="true" style="position: absolute; inset: 0; overflow: visible">
+        <g transform="translate(4 5)" fill="#121212" opacity="{{a.sh}}"><circle cx="50" cy="26" r="24"/><circle cx="74" cy="50" r="24"/><circle cx="50" cy="74" r="24"/><circle cx="26" cy="50" r="24"/><circle cx="50" cy="50" r="30"/></g>
+        <g fill="#121212" stroke="#121212" stroke-width="{{a.sw}}"><circle cx="50" cy="26" r="24"/><circle cx="74" cy="50" r="24"/><circle cx="50" cy="74" r="24"/><circle cx="26" cy="50" r="24"/></g>
+        <g fill="#FFE04A"><circle cx="50" cy="26" r="24"/><circle cx="74" cy="50" r="24"/><circle cx="50" cy="74" r="24"/><circle cx="26" cy="50" r="24"/><circle cx="50" cy="50" r="30"/></g>
+      </svg>
+      <span style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #121212"><span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 38px; font-weight: 700; line-height: 1; letter-spacing: -1.5px">10</span><span style="font-size: 12px; font-weight: 600">casual</span></span>
+    </button>
+
+    <button onClick="{{b.pick}}" aria-pressed="{{b.p}}" style="position: absolute; left: 196px; top: 0; width: 168px; height: 168px; border: none; background: transparent; padding: 0; cursor: pointer; transform: rotate(6deg) scale({{b.scale}}); transition: transform 320ms cubic-bezier(.3,1.6,.5,1)">
+      <svg width="168" height="168" viewBox="0 0 100 100" aria-hidden="true" style="position: absolute; inset: 0; overflow: visible">
+        <g transform="translate(4 5)" fill="#121212" opacity="{{b.sh}}"><circle cx="78" cy="50" r="20"/><circle cx="64" cy="74.2" r="20"/><circle cx="36" cy="74.2" r="20"/><circle cx="22" cy="50" r="20"/><circle cx="36" cy="25.8" r="20"/><circle cx="64" cy="25.8" r="20"/><circle cx="50" cy="50" r="30"/></g>
+        <g fill="#121212" stroke="#121212" stroke-width="{{b.sw}}"><circle cx="78" cy="50" r="20"/><circle cx="64" cy="74.2" r="20"/><circle cx="36" cy="74.2" r="20"/><circle cx="22" cy="50" r="20"/><circle cx="36" cy="25.8" r="20"/><circle cx="64" cy="25.8" r="20"/></g>
+        <g fill="#FF6A3D"><circle cx="78" cy="50" r="20"/><circle cx="64" cy="74.2" r="20"/><circle cx="36" cy="74.2" r="20"/><circle cx="22" cy="50" r="20"/><circle cx="36" cy="25.8" r="20"/><circle cx="64" cy="25.8" r="20"/><circle cx="50" cy="50" r="30"/></g>
+      </svg>
+      <span style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #121212"><span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 46px; font-weight: 700; line-height: 1; letter-spacing: -1.5px">20</span><span style="font-size: 12px; font-weight: 600">regular</span></span>
+    </button>
+
+    <button onClick="{{c.pick}}" aria-pressed="{{c.p}}" style="position: absolute; left: 22px; top: 166px; width: 150px; height: 150px; border: none; background: transparent; padding: 0; cursor: pointer; transform: rotate(4deg) scale({{c.scale}}); transition: transform 320ms cubic-bezier(.3,1.6,.5,1)">
+      <svg width="150" height="150" viewBox="0 0 100 100" aria-hidden="true" style="position: absolute; inset: 0; overflow: visible">
+        <g transform="translate(4 5)" fill="#121212" opacity="{{c.sh}}"><rect x="36" y="4" width="28" height="92" rx="14"/><rect x="36" y="4" width="28" height="92" rx="14" transform="rotate(45 50 50)"/><rect x="36" y="4" width="28" height="92" rx="14" transform="rotate(90 50 50)"/><rect x="36" y="4" width="28" height="92" rx="14" transform="rotate(135 50 50)"/></g>
+        <g fill="#121212" stroke="#121212" stroke-width="{{c.sw}}"><rect x="36" y="4" width="28" height="92" rx="14"/><rect x="36" y="4" width="28" height="92" rx="14" transform="rotate(45 50 50)"/><rect x="36" y="4" width="28" height="92" rx="14" transform="rotate(90 50 50)"/><rect x="36" y="4" width="28" height="92" rx="14" transform="rotate(135 50 50)"/></g>
+        <g fill="#2D4BFF"><rect x="36" y="4" width="28" height="92" rx="14"/><rect x="36" y="4" width="28" height="92" rx="14" transform="rotate(45 50 50)"/><rect x="36" y="4" width="28" height="92" rx="14" transform="rotate(90 50 50)"/><rect x="36" y="4" width="28" height="92" rx="14" transform="rotate(135 50 50)"/><circle cx="50" cy="50" r="26"/></g>
+      </svg>
+      <span style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #FFFFFF"><span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 40px; font-weight: 700; line-height: 1; letter-spacing: -1.5px">30</span><span style="font-size: 12px; font-weight: 600">serious</span></span>
+    </button>
+
+    <button onClick="{{d.pick}}" aria-pressed="{{d.p}}" style="position: absolute; left: 206px; top: 172px; width: 152px; height: 152px; border: none; background: transparent; padding: 0; cursor: pointer; transform: rotate(-5deg) scale({{d.scale}}); transition: transform 320ms cubic-bezier(.3,1.6,.5,1)">
+      <svg width="152" height="152" viewBox="0 0 100 100" aria-hidden="true" style="position: absolute; inset: 0; overflow: visible">
+        <g transform="translate(4 5)" fill="#121212" opacity="{{d.sh}}"><circle cx="82" cy="50" r="17"/><circle cx="72.6" cy="72.6" r="17"/><circle cx="50" cy="82" r="17"/><circle cx="27.4" cy="72.6" r="17"/><circle cx="18" cy="50" r="17"/><circle cx="27.4" cy="27.4" r="17"/><circle cx="50" cy="18" r="17"/><circle cx="72.6" cy="27.4" r="17"/><circle cx="50" cy="50" r="34"/></g>
+        <g fill="#121212" stroke="#121212" stroke-width="{{d.sw}}"><circle cx="82" cy="50" r="17"/><circle cx="72.6" cy="72.6" r="17"/><circle cx="50" cy="82" r="17"/><circle cx="27.4" cy="72.6" r="17"/><circle cx="18" cy="50" r="17"/><circle cx="27.4" cy="27.4" r="17"/><circle cx="50" cy="18" r="17"/><circle cx="72.6" cy="27.4" r="17"/></g>
+        <g fill="#DCCBFF"><circle cx="82" cy="50" r="17"/><circle cx="72.6" cy="72.6" r="17"/><circle cx="50" cy="82" r="17"/><circle cx="27.4" cy="72.6" r="17"/><circle cx="18" cy="50" r="17"/><circle cx="27.4" cy="27.4" r="17"/><circle cx="50" cy="18" r="17"/><circle cx="72.6" cy="27.4" r="17"/><circle cx="50" cy="50" r="34"/></g>
+      </svg>
+      <span style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #121212"><span style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 40px; font-weight: 700; line-height: 1; letter-spacing: -1.5px">45</span><span style="font-size: 12px; font-weight: 600">intense</span></span>
+    </button>
+  </div>
+
+  </div>
+  <div style="display: flex; align-items: center; gap: 10px; margin-top: 4px">
+    <span style="flex: 1; font-size: 14px; line-height: 1.35">Nudge me if my streak is at risk</span>
+    <button onClick="{{toggle}}" aria-pressed="{{nudgeP}}" aria-label="Streak reminders" style="{{sw}}"><span style="{{knob}}"></span></button>
+  </div>
+
+  <a href="V5PathClassic.dc.html" style="margin-top: auto; width: 100%; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; background: #121212; color: #FFFFFF; text-decoration: none; border-radius: 999px; height: 54px; padding: 0 24px; font-size: 16px; font-weight: 500">That's my goal
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l5 5-5 5M11 5l5 5-5 5" stroke="#FFFFFF" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+  </a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":360,"height":600}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { g: 20, nudge: true }; }
+  renderVals() {
+    const s = this.state;
+    const mk = (m) => {
+      const on = s.g === m;
+      return { p: on ? 'true' : 'false', scale: on ? 1.06 : 0.94, sh: 0, sw: on ? 5 : 0, pick: () => this.setState({ g: m }) };
+    };
+    const hints = {
+      10: 'A few scenes. Easy to keep up on busy days.',
+      20: 'About one episode. The sweet spot for most people.',
+      30: 'An episode and a bit. You\'ll level up fast.',
+      45: 'A proper binge. Your flower will grow quickly.'
+    };
+    return {
+      min: s.g, hint: hints[s.g],
+      a: mk(10), b: mk(20), c: mk(30), d: mk(45),
+      nudgeP: s.nudge ? 'true' : 'false',
+      toggle: () => this.setState({ nudge: !s.nudge }),
+      sw: 'width: 54px; height: 32px; border-radius: 999px; border: none; padding: 3px; cursor: pointer; display: flex; ' + (s.nudge ? 'background: #121212; justify-content: flex-end;' : 'background: rgba(18,18,18,0.18); justify-content: flex-start;'),
+      knob: 'width: 26px; height: 26px; border-radius: 50%; display: block; background: ' + (s.nudge ? '#FFE04A' : '#FFFFFF') + ';'
+    };
+  }
+}
+</script>
+</body>
+</html>
