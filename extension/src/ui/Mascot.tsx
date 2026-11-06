@@ -2,10 +2,12 @@
 // accessories are overlays. All coordinates are in the Wardrobe screen's 220-unit frame, with the face centred
 // on (110, 110). Every screen that shows the mascot uses this same frame so accessories fit everywhere.
 import type { ComponentChildren } from 'preact';
+import { type Stage, stageForLevel } from '../progress/levels';
 import { FlowerShape } from './shapes';
 import { COLOR } from './tokens';
 
-export type Stage = 'seed' | 'sprout' | 'bud' | 'bloom' | 'full';
+export type { Stage };
+export { stageForLevel };
 export type AccessoryId = 'beret' | 'sunglasses' | 'partyHat' | 'scarf' | 'crown' | 'headphones';
 export type Slot = 'hat' | 'eyes' | 'neck';
 
@@ -22,11 +24,6 @@ export type Wearing = Partial<Record<Slot, AccessoryId | null>>;
 
 /** Seed and Sprout have no petals yet: a round face, and for Sprout two green leaves on top. */
 const STAGE_PETALS: Record<Stage, 0 | 4 | 6 | 8> = { seed: 0, sprout: 0, bud: 4, bloom: 6, full: 8 };
-
-/** Flower stage from a level: Seed 1-4, Sprout 5-9, Bud 10-19, Bloom 20-29, Full bloom 30 and up. */
-export function stageForLevel(level: number): Stage {
-  return level >= 30 ? 'full' : level >= 20 ? 'bloom' : level >= 10 ? 'bud' : level >= 5 ? 'sprout' : 'seed';
-}
 
 const ink = COLOR.ink;
 
