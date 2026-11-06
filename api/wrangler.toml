@@ -4,7 +4,7 @@ compatibility_date = "2026-10-01"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
-DAILY_BUDGET_USD = "5"
+DAILY_BUDGET_USD = "15"
 MODEL = "gpt-6.1-terra"
 
 

@@ -3,10 +3,15 @@ import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { WORDS_PER_HOUR } from '../../src/engine/constants';
 import { createState } from '../../src/engine/s6r';
+import { IS_TESTER } from '../../src/config';
 import { deserializeState, serializeState } from '../../src/learning/session';
 import {
+  DELETE_MESSAGE,
   ENABLED_KEY,
+  EVENTS_MESSAGE,
   EXPORT_LINES_MESSAGE,
+  EXPOSURE_KEY,
+  INVITE_KEY,
   isEnabledValue,
   JUMP_KEY,
   type JumpRequest,
@@ -14,9 +19,14 @@ import {
   LEARNER_KEY,
   PACE_KEY,
   RELAX_TICKS_KEY,
+  SETUP_KEY,
   STATUS_MESSAGE,
   type TabStatus,
+  USAGE_KEY,
 } from '../../src/settings';
+import { shownItemCount, type ExposureStore } from '../../src/study/exposure';
+import { phaseForDue } from '../../src/study/round';
+import { dueCheck, type Usage } from '../../src/study/usage';
 
 const STAGES = [20, 90, 175, 350, 550];
 const PACES: [string, number][] = [['Gentle', 0.75], ['Balanced', 1], ['Immersive', 1.2]];
@@ -39,11 +49,73 @@ function statusText(tab: { url?: string } | undefined, status: TabStatus | null)
   if (!tab?.url?.startsWith('https://www.netflix.com/')) return 'Go to a Netflix tab to use this.';
   if (!tab.url.includes('/watch')) return 'Open an episode on Netflix.';
   if (!status) return 'Not connected. Reload the Netflix tab.';
+  if (status.needsSetup) return 'Finish the welcome page to start.';
   if (!status.running) return 'Switched off.';
   if (status.lines === 0) return 'Connected. Waiting for subtitles (ads play first).';
   if (status.stopped === 'over_budget') return `${status.lines} lines. Daily spending cap reached, staying in English.`;
   if (status.stopped === 'unconfigured') return `${status.lines} lines. No translation service set up.`;
   return `Working. ${status.translated} of ${status.lines} lines translated.`;
+}
+
+/** The tester's extras: finishing setup, the recall check, a problem report, and deleting their data. */
+function TesterPanel() {
+  const [setUp, setSetUp] = useState<boolean | null>(null);
+  const [due, setDue] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [lastError, setLastError] = useState('');
+
+  useEffect(() => {
+    void browser.storage.local.get([SETUP_KEY, INVITE_KEY, USAGE_KEY, EXPOSURE_KEY, LAST_ERROR_KEY]).then((s) => {
+      setSetUp(Boolean(s[SETUP_KEY] && s[INVITE_KEY]));
+      setLastError(String(s[LAST_ERROR_KEY] ?? ''));
+      const usage = s[USAGE_KEY] as Usage | undefined;
+      const exposure = s[EXPOSURE_KEY] as ExposureStore | undefined;
+      const phase = usage ? phaseForDue(dueCheck(usage, exposure ? shownItemCount(exposure) : 0, Date.now())) : null;
+      setDue(phase);
+    });
+  }, []);
+
+  const open = (page: string) => void browser.tabs.create({ url: browser.runtime.getURL(page as '/popup.html') });
+  // Counters and the build only. Never any subtitle or title text.
+  const sendProblem = async () => {
+    const build = browser.runtime.getManifest().version;
+    const message = (lastError || 'No error recorded').replace(/\d{1,2}:\d{2}:\d{2} · /, '').slice(0, 160);
+    await browser.runtime.sendMessage({ type: EVENTS_MESSAGE, events: [{ at: Date.now(), event: { kind: 'problem', message, build } }] }).catch(() => undefined);
+    setNote('Sent. Thank you.');
+  };
+  const deleteAll = async () => {
+    const reply = (await browser.runtime.sendMessage({ type: DELETE_MESSAGE }).catch(() => null)) as { ok: boolean } | null;
+    setConfirming(false);
+    setNote(reply?.ok ? 'Everything about you was deleted. The extension is off until you set it up again.' : "Couldn't reach the service. Nothing was deleted; try again.");
+    if (reply?.ok) setSetUp(false);
+  };
+
+  return (
+    <>
+      {setUp === false && <button class="on" data-testid="open-welcome" onClick={() => open('/welcome.html')}>Finish setup</button>}
+      {setUp && due && (
+        <div class="status" data-testid="check-ready">
+          A 2-minute check is ready. <button onClick={() => open(`/check.html?phase=${due}`)}>Start</button>
+        </div>
+      )}
+      {setUp && <small>On Netflix: hold E to see the English. Press R if the French on screen is wrong.</small>}
+      {setUp && (
+        <div class="row">
+          <button data-testid="send-problem" onClick={() => void sendProblem()}>Send a problem</button>
+          {confirming ? (
+            <>
+              <button data-testid="confirm-delete" onClick={() => void deleteAll()}>Yes, delete my data</button>
+              <button onClick={() => setConfirming(false)}>Cancel</button>
+            </>
+          ) : (
+            <button data-testid="delete" onClick={() => setConfirming(true)}>Delete my data</button>
+          )}
+        </div>
+      )}
+      {note && <small data-testid="note">{note}</small>}
+    </>
+  );
 }
 
 function Panel() {
@@ -100,6 +172,7 @@ function Panel() {
       <style>{style}</style>
       <div class="status" data-testid="status">{status}</div>
       <button class={enabled ? 'on' : ''} onClick={toggle}>{enabled ? 'On' : 'Off'}</button>
+      {IS_TESTER && <TesterPanel />}
       {import.meta.env.DEV && (
         <>
           <div>

@@ -1,63 +1,196 @@
-// Shows the on/off state, and makes the translation requests: the page itself can't
-// reach the API, and the client token stays out of Netflix's page.
-import type { OverBudgetResponse, TranslateRequest, TranslateResponse } from '../../shared/protocol';
+// The background script: shows the on/off state and the "check ready" dot, and makes every
+// request to our service. The page itself can't reach it, and the invite code stays here.
+import type { Grade, MeResponse, OverBudgetResponse, ReportRequest, TelemetryEvent, TranslateRequest, TranslateResponse } from '../../shared/protocol';
+import { API_URL, IS_TESTER } from '../src/config';
 import type { TranslateOutcome } from '../src/learning/session';
-import { API_OVERRIDE_KEY, ENABLED_KEY, isEnabledValue, TRANSLATE_MESSAGE } from '../src/settings';
+import {
+  API_OVERRIDE_KEY,
+  DELETE_MESSAGE,
+  ENABLED_KEY,
+  EVENT_QUEUE_KEY,
+  EVENTS_MESSAGE,
+  EXPOSURE_KEY,
+  GRADE_MESSAGE,
+  INVITE_KEY,
+  isEnabledValue,
+  LEARNER_KEY,
+  REPORT_MESSAGE,
+  REPORTED_KEY,
+  SETUP_KEY,
+  TRANSLATE_MESSAGE,
+  USAGE_KEY,
+  VERIFY_MESSAGE,
+} from '../src/settings';
+import { type ExposureStore, shownItemCount } from '../src/study/exposure';
+import { addPlaySeconds, dueCheck, newUsage, type Usage } from '../src/study/usage';
 
 const REQUEST_TIMEOUT_MS = 120_000;
+const EVENT_CHUNK = 100;
+const MAX_QUEUED_EVENTS = 3000;
 
-const showState = (enabled: boolean) => browser.action.setBadgeText({ text: enabled ? '' : 'OFF' });
+type QueuedEvent = { at: number; event: TelemetryEvent };
 
+/** Where to send requests, and with what token. Null when the extension isn't set up. */
 async function apiConfig(): Promise<{ url: string; token: string } | null> {
-  if (import.meta.env.DEV) {
+  if (import.meta.env.MODE === 'development' || import.meta.env.MODE === 'tester-test') {
     const stored = await browser.storage.local.get(API_OVERRIDE_KEY);
     const override = stored[API_OVERRIDE_KEY] as { url: string; token: string } | undefined;
     if (override) return override;
   }
-  const url = import.meta.env.WXT_API_URL as string | undefined;
-  const token = import.meta.env.WXT_API_TOKEN as string | undefined;
-  return url && token ? { url, token } : null;
+  if (import.meta.env.MODE === 'development') {
+    const url = import.meta.env.WXT_API_URL as string | undefined;
+    const token = import.meta.env.WXT_API_TOKEN as string | undefined;
+    return url && token ? { url, token } : null;
+  }
+  const stored = await browser.storage.local.get(INVITE_KEY);
+  const code = stored[INVITE_KEY] as string | undefined;
+  return code ? { url: API_URL, token: code } : null;
+}
+
+interface ApiResult<T> {
+  ok: boolean;
+  status: number;
+  body: T | null;
+}
+
+async function api<T>(path: string, method: 'GET' | 'POST', body?: unknown, tokenOverride?: string): Promise<ApiResult<T>> {
+  const config = tokenOverride ? { url: (await apiConfig())?.url ?? API_URL, token: tokenOverride } : await apiConfig();
+  if (!config) return { ok: false, status: 0, body: null };
+  try {
+    const response = await fetch(`${config.url}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${config.token}` },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    return { ok: response.ok, status: response.status, body: (await response.json().catch(() => null)) as T | null };
+  } catch {
+    return { ok: false, status: 0, body: null };
+  }
 }
 
 async function translate(request: TranslateRequest): Promise<TranslateOutcome> {
   const config = await apiConfig();
   if (!config) return { ok: false, reason: 'unconfigured' };
-  try {
-    const response = await fetch(`${config.url}/v1/translate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${config.token}` },
-      body: JSON.stringify(request),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (response.ok) return { ok: true, response: (await response.json()) as TranslateResponse };
-    if (response.status === 429) {
-      const body = (await response.json().catch(() => null)) as OverBudgetResponse | null;
-      if (body?.error === 'over_budget') return { ok: false, reason: 'over_budget' };
-    }
-    return { ok: false, reason: 'failed' };
-  } catch {
-    return { ok: false, reason: 'failed' };
+  const result = await api<TranslateResponse | OverBudgetResponse>('/v1/translate', 'POST', request);
+  if (result.ok && result.body && 'results' in result.body) return { ok: true, response: result.body };
+  if (result.status === 429 && result.body && 'error' in result.body && result.body.error === 'over_budget') return { ok: false, reason: 'over_budget' };
+  return { ok: false, reason: 'failed' };
+}
+
+// ---- Usage, and the dot on the toolbar icon that says a check is ready ----
+
+let storageQueue: Promise<unknown> = Promise.resolve();
+/** Reads and writes to storage one at a time, so two updates can't overwrite each other. */
+const serial = <T>(work: () => Promise<T>): Promise<T> => {
+  const next = storageQueue.then(work, work);
+  storageQueue = next.catch(() => undefined);
+  return next;
+};
+
+async function readUsage(): Promise<Usage> {
+  const stored = await browser.storage.local.get(USAGE_KEY);
+  return (stored[USAGE_KEY] as Usage | undefined) ?? newUsage(Date.now());
+}
+
+async function showBadge(): Promise<void> {
+  const stored = await browser.storage.local.get([ENABLED_KEY, USAGE_KEY, EXPOSURE_KEY, INVITE_KEY]);
+  if (!isEnabledValue(stored[ENABLED_KEY])) {
+    await browser.action.setBadgeBackgroundColor({ color: '#6b6b6b' });
+    await browser.action.setBadgeText({ text: 'OFF' });
+    return;
   }
+  const usage = stored[USAGE_KEY] as Usage | undefined;
+  const exposure = stored[EXPOSURE_KEY] as ExposureStore | undefined;
+  const due = IS_TESTER && usage && stored[INVITE_KEY] ? dueCheck(usage, exposure ? shownItemCount(exposure) : 0, Date.now()) : null;
+  await browser.action.setBadgeBackgroundColor({ color: '#2f6fed' });
+  await browser.action.setBadgeText({ text: due ? '1' : '' });
+}
+
+// ---- Events ----
+
+let flushing: Promise<void> | null = null;
+
+async function flushEvents(): Promise<void> {
+  if (flushing) return flushing;
+  flushing = serial(async () => {
+    const config = await apiConfig();
+    if (!config) return;
+    const stored = await browser.storage.local.get(EVENT_QUEUE_KEY);
+    let queue = (stored[EVENT_QUEUE_KEY] as QueuedEvent[] | undefined) ?? [];
+    while (queue.length > 0) {
+      const chunk = queue.slice(0, EVENT_CHUNK);
+      const result = await api('/v1/events', 'POST', { events: chunk });
+      // A rejected batch (bad data) is dropped so it can't block the rest. A network or limit problem is retried later.
+      if (!result.ok && result.status !== 400) break;
+      queue = queue.slice(chunk.length);
+    }
+    await browser.storage.local.set({ [EVENT_QUEUE_KEY]: queue });
+  }).finally(() => {
+    flushing = null;
+  });
+  return flushing;
+}
+
+async function enqueueEvents(events: QueuedEvent[]): Promise<void> {
+  await serial(async () => {
+    const stored = await browser.storage.local.get([EVENT_QUEUE_KEY, USAGE_KEY]);
+    const queue = [...((stored[EVENT_QUEUE_KEY] as QueuedEvent[] | undefined) ?? []), ...events].slice(-MAX_QUEUED_EVENTS);
+    let usage = (stored[USAGE_KEY] as Usage | undefined) ?? newUsage(Date.now());
+    for (const { event } of events) if (event.kind === 'tick') usage = addPlaySeconds(usage, event.secs);
+    await browser.storage.local.set({ [EVENT_QUEUE_KEY]: queue, [USAGE_KEY]: usage });
+  });
+  await flushEvents();
+}
+
+async function deleteEverything(): Promise<boolean> {
+  const result = await api('/v1/me/delete', 'POST', {});
+  if (!result.ok) return false;
+  await serial(() => browser.storage.local.remove([INVITE_KEY, SETUP_KEY, EVENT_QUEUE_KEY, USAGE_KEY, EXPOSURE_KEY, REPORTED_KEY, LEARNER_KEY]));
+  return true;
 }
 
 export default defineBackground(() => {
-  browser.runtime.onMessage.addListener((message: { type?: string; request?: TranslateRequest }, _sender, sendResponse) => {
-    if (message?.type !== TRANSLATE_MESSAGE || !message.request) return undefined;
-    void translate(message.request).then(sendResponse);
-    return true;
+  browser.runtime.onMessage.addListener((message: { type?: string; [key: string]: unknown }, _sender, sendResponse) => {
+    switch (message?.type) {
+      case TRANSLATE_MESSAGE:
+        void translate(message.request as TranslateRequest).then(sendResponse);
+        return true;
+      case EVENTS_MESSAGE:
+        void enqueueEvents(message.events as QueuedEvent[]).then(() => sendResponse({ ok: true }));
+        return true;
+      case REPORT_MESSAGE:
+        void api('/v1/report', 'POST', message.report as ReportRequest).then((r) => sendResponse({ ok: r.ok }));
+        return true;
+      case GRADE_MESSAGE:
+        void api<{ grades: Grade[] }>('/v1/grade', 'POST', { items: message.items }).then((r) => sendResponse({ ok: r.ok, grades: r.body?.grades ?? null }));
+        return true;
+      case VERIFY_MESSAGE:
+        void api<MeResponse>('/v1/me', 'GET', undefined, String(message.code)).then((r) => sendResponse({ ok: r.ok && !!r.body?.ok, status: r.status }));
+        return true;
+      case DELETE_MESSAGE:
+        void deleteEverything().then((ok) => sendResponse({ ok }));
+        return true;
+    }
+    return undefined;
   });
 
-  // After a development reload, old tabs are left running dead code. Reload them.
+  // First install of the tester build: open the welcome page. In development, reload stale tabs.
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
-    if (!import.meta.env.DEV || reason !== 'update') return;
-    const tabs = await browser.tabs.query({ url: 'https://www.netflix.com/*' });
-    for (const tab of tabs) if (tab.id !== undefined) void browser.tabs.reload(tab.id);
+    if (IS_TESTER && reason === 'install') await browser.tabs.create({ url: browser.runtime.getURL('/welcome.html') });
+    if (import.meta.env.MODE === 'development' && reason === 'update') {
+      const tabs = await browser.tabs.query({ url: 'https://www.netflix.com/*' });
+      for (const tab of tabs) if (tab.id !== undefined) void browser.tabs.reload(tab.id);
+    }
   });
+
+  browser.runtime.onStartup.addListener(() => void flushEvents());
 
   browser.storage.onChanged.addListener((changes, area) => {
-    const change = changes[ENABLED_KEY];
-    if (area === 'local' && change) void showState(isEnabledValue(change.newValue));
+    if (area !== 'local') return;
+    if (changes[ENABLED_KEY] || changes[USAGE_KEY] || changes[EXPOSURE_KEY] || changes[INVITE_KEY]) void showBadge();
   });
 
-  void browser.storage.local.get(ENABLED_KEY).then((stored) => showState(isEnabledValue(stored[ENABLED_KEY])));
+  void showBadge();
+  void flushEvents();
 });

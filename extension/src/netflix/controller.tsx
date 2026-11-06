@@ -2,6 +2,8 @@
 // captions, and draws ours. If anything here throws, the layer removes itself and
 // Netflix's captions come back.
 import { render } from 'preact';
+import { lengthBucket, paceBucket, type ReportRequest, type TelemetryEvent } from '../../../shared/protocol';
+import { IS_TESTER } from '../config';
 import {
   COMMAND_MESSAGE,
   type CommandMessage,
@@ -10,23 +12,31 @@ import {
   TTML_MESSAGE,
   type TtmlMessage,
 } from '../messages';
-import { Caption, CAPTION_CSS, type CaptionStyle, DEFAULT_CAPTION_STYLE } from '../overlay/Caption';
+import { Caption, CAPTION_CSS, type CaptionProps, type CaptionStyle, DEFAULT_CAPTION_STYLE } from '../overlay/Caption';
+import type { FeedbackStage } from '../overlay/FeedbackCard';
 import { buildBlocks, chooseSource, type Placement, syncSummary } from '../overlay/display';
 import { buildLines } from '../learning/lines';
 import { deserializeState, LearningSession, serializeState, type TranslateOutcome } from '../learning/session';
 import {
   DEV_COMMAND_MESSAGE,
+  EVENTS_MESSAGE,
   EXPORT_LINES_MESSAGE,
+  EXPOSURE_KEY,
+  INVITE_KEY,
   JUMP_KEY,
   type JumpRequest,
   LAST_ERROR_KEY,
   LEARNER_KEY,
   PACE_KEY,
   RELAX_TICKS_KEY,
+  REPORT_MESSAGE,
+  REPORTED_KEY,
+  SETUP_KEY,
   STATUS_MESSAGE,
   type TabStatus,
   TRANSLATE_MESSAGE,
 } from '../settings';
+import type { ExposureStore } from '../study/exposure';
 import { CueStore, isEpisodeLength } from '../subtitles/cueStore';
 import { type Cue, parseTtml, type Run, ttmlLanguage } from '../subtitles/ttml';
 
@@ -47,6 +57,22 @@ const RESTART_AFTER_MS = 5000;
 const MAX_RESTARTS = 5;
 /** Hold this key to see the English line under the French. */
 const REVEAL_KEY = 'e';
+/** Press this key while French is on screen to report it as wrong. */
+const REPORT_KEY = 'r';
+/** Usage is sent in a batch this often. */
+const TICK_EVERY_MS = 30_000;
+/** A pause or rewind this soon after French appeared counts as a sign of struggling. */
+const STRUGGLE_MS = 4000;
+/** The end-of-episode question stays this long. */
+const FEEDBACK_MS = 15_000;
+const TOAST_MS = 2000;
+/** The automated tests can't wait ten minutes, so the test build uses short thresholds. */
+const FAST_TEST = import.meta.env.MODE === 'tester-test';
+/** Only episodes watched for this long get the question, so a skipped trailer doesn't. */
+const MIN_FEEDBACK_SECS = FAST_TEST ? 5 : 600;
+/** An episode watched for less than this gets no summary event. */
+const MIN_EPISODE_SECS = FAST_TEST ? 5 : 120;
+const END_WINDOW_SECS = 25;
 
 const log = (...args: unknown[]) => {
   if (import.meta.env.DEV) console.debug('[subtitle-learning]', ...args);
@@ -83,6 +109,29 @@ export class CaptionController {
   private layoutBuild = 0;
   private revealing = false;
 
+  // ---- Tester study ----
+  /** The tester build stays off until the welcome page is finished. */
+  private needsSetup = IS_TESTER;
+  private wanted = false;
+  private outbox: { at: number; event: TelemetryEvent }[] = [];
+  private playSecs = 0;
+  private lastCountAt = 0;
+  private lastTickAt = performance.now();
+  private revealStart: { at: number; tier: 1 | 2 | 3 | 4; wps: number } | null = null;
+  private frenchSeen: { at: number; tier: 1 | 2 | 3 | 4; wps: number; flagged: boolean } | null = null;
+  private lastPlayTime = 0;
+  private toast: string | null = null;
+  private toastUntil = 0;
+  private feedback: { stage: FeedbackStage; until: number; enjoy: 1 | 2 | 3 | 4 | 5 | null } | null = null;
+  private feedbackDone = false;
+  private episodeId = '';
+  private epPlaySecs = 0;
+  private epStartedAt = performance.now();
+  private epFirstFrench: number | null = null;
+  private epRestarts = 0;
+  private epRefetches = 0;
+  private epSent = false;
+
   private hideStyle = document.createElement('style');
   private host = document.createElement('div');
   private mount = document.createElement('div');
@@ -98,9 +147,15 @@ export class CaptionController {
     window.addEventListener('message', (event) => this.onMessage(event));
     window.addEventListener('keydown', (event) => this.onKey(event, true), true);
     window.addEventListener('keyup', (event) => this.onKey(event, false), true);
-    window.addEventListener('pagehide', () => this.session?.flush());
+    window.addEventListener('pagehide', () => {
+      this.session?.flush();
+      this.finishEpisode();
+      this.emitTick();
+      this.sendEvents();
+    });
     browser.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
+      if (changes[SETUP_KEY] || changes[INVITE_KEY]) void this.refreshSetup();
       if (changes[PACE_KEY] && this.session) this.session.pace = Number(changes[PACE_KEY].newValue) || 1;
       if (changes[RELAX_TICKS_KEY] && this.session) this.session.relaxTicks = changes[RELAX_TICKS_KEY].newValue === true;
       const jump = changes[JUMP_KEY]?.newValue as JumpRequest | undefined;
@@ -111,25 +166,182 @@ export class CaptionController {
         sendResponse(this.exportLines());
       } else if (message?.type === STATUS_MESSAGE) {
         const progress = this.session?.progress() ?? { lines: 0, translated: 0, stopped: null };
-        sendResponse({ ...progress, running: this.running } satisfies TabStatus);
+        sendResponse({ ...progress, running: this.running, needsSetup: this.needsSetup } satisfies TabStatus);
       }
     });
     void this.loadLearner();
   }
 
   private async loadLearner(): Promise<void> {
-    const stored = await browser.storage.local.get([LEARNER_KEY, PACE_KEY, RELAX_TICKS_KEY]);
+    const stored = await browser.storage.local.get([LEARNER_KEY, PACE_KEY, RELAX_TICKS_KEY, EXPOSURE_KEY, REPORTED_KEY, SETUP_KEY]);
     const session = new LearningSession(
       {
         translate: (request) =>
           browser.runtime.sendMessage({ type: TRANSLATE_MESSAGE, request }).catch((): TranslateOutcome => ({ ok: false, reason: 'failed' })),
         save: (state) => void browser.storage.local.set({ [LEARNER_KEY]: serializeState(state) }),
+        saveExposure: (store) => void browser.storage.local.set({ [EXPOSURE_KEY]: store }),
       },
       deserializeState(stored[LEARNER_KEY]),
+      (stored[EXPOSURE_KEY] as ExposureStore | undefined) ?? undefined,
+      (stored[REPORTED_KEY] as string[] | undefined) ?? [],
     );
     session.pace = Number(stored[PACE_KEY]) || 1;
     session.relaxTicks = stored[RELAX_TICKS_KEY] === true;
+    // A tester starts at the level chosen on the welcome page, unless they have already begun.
+    const setup = stored[SETUP_KEY] as { startHour?: number } | undefined;
+    if (IS_TESTER && setup?.startHour && !stored[LEARNER_KEY]) session.jump(setup.startHour, true, 0);
     this.session = session;
+    await this.refreshSetup();
+  }
+
+  /** The tester build runs only once the welcome page is finished and an invite code is saved. */
+  private async refreshSetup(): Promise<void> {
+    if (!IS_TESTER) return;
+    const stored = await browser.storage.local.get([SETUP_KEY, INVITE_KEY]);
+    this.needsSetup = !stored[SETUP_KEY] || !stored[INVITE_KEY];
+    if (this.needsSetup) this.stop();
+    else if (this.wanted) this.start();
+  }
+
+  // ---- Events, reports and the end-of-episode question ----
+
+  private emit(event: TelemetryEvent): void {
+    if (!IS_TESTER || this.needsSetup) return;
+    this.outbox.push({ at: Date.now(), event });
+    if (this.outbox.length >= 20) this.sendEvents();
+  }
+
+  private sendEvents(): void {
+    if (this.outbox.length === 0 || !browser.runtime?.id) return;
+    const events = this.outbox.splice(0);
+    void browser.runtime.sendMessage({ type: EVENTS_MESSAGE, events }).catch(() => undefined);
+  }
+
+  /** Sends what played since the last call: seconds, and how much French at each tier. */
+  private emitTick(): void {
+    const session = this.session;
+    const secs = Math.round(this.playSecs);
+    this.playSecs = 0;
+    this.lastTickAt = performance.now();
+    if (!session || !IS_TESTER) return;
+    const stats = session.drainStats();
+    if (secs <= 0 && stats.lines === 0) return;
+    this.emit({
+      kind: 'tick',
+      secs: Math.min(secs, 3600),
+      words: stats.words,
+      l2Words: stats.l2Words,
+      lines: stats.lines,
+      linesFrench: stats.linesFrench,
+      late: stats.late,
+      tiers: stats.tiers,
+      bySpeed: stats.bySpeed,
+      hour: this.hourRounded(),
+      pace: paceBucket(session.paceWpm),
+      build: browser.runtime.getManifest().version,
+    });
+  }
+
+  private hourRounded(): number {
+    return Math.round((this.session?.hourNow ?? 0) * 100) / 100;
+  }
+
+  /** The French on screen now, with its tier and how fast the line is spoken. */
+  private frenchNow(): { tier: 1 | 2 | 3 | 4; wps: number } | null {
+    const video = this.watchedVideo;
+    if (!video || !this.session) return null;
+    for (const cue of this.store.activeAt(video.currentTime)) {
+      const info = this.session.frenchInfo(cue);
+      if (info) return info;
+    }
+    return null;
+  }
+
+  /** R: reports the French on screen, hides it from now on, and says so for a moment. */
+  private onReport(): void {
+    const video = this.watchedVideo;
+    const session = this.session;
+    const videoId = location.pathname.match(/^\/watch\/(\d+)/)?.[1];
+    if (!IS_TESTER || this.needsSetup || !video || !session || !videoId) return;
+    const reports: ReportRequest[] = [];
+    for (const cue of this.store.activeAt(video.currentTime)) reports.push(...session.report(cue, videoId));
+    if (reports.length === 0) return;
+    for (const report of reports) void browser.runtime.sendMessage({ type: REPORT_MESSAGE, report }).catch(() => undefined);
+    void browser.storage.local.set({ [REPORTED_KEY]: session.reportedKeys() });
+    this.toast = 'Thanks, noted';
+    this.toastUntil = performance.now() + TOAST_MS;
+    this.lastKey = '';
+  }
+
+  /** A pause or a step back just after French appeared. Counted once per piece of French. */
+  private noteStruggle(type: 'pause' | 'rewind'): void {
+    const seen = this.frenchSeen;
+    if (!seen || seen.flagged || performance.now() - seen.at > STRUGGLE_MS || document.visibilityState !== 'visible') return;
+    seen.flagged = true;
+    this.emit({ kind: 'struggle', type, tier: seen.tier, hour: this.hourRounded(), wps: Math.min(100, Math.round(seen.wps * 100) / 100) });
+  }
+
+  /** One summary per episode, once it has been watched for a couple of minutes. */
+  private finishEpisode(): void {
+    const video = this.watchedVideo;
+    if (!IS_TESTER || this.epSent || !this.session || this.epPlaySecs < MIN_EPISODE_SECS) return;
+    this.epSent = true;
+    this.emit({
+      kind: 'episode',
+      firstFrenchSecs: this.epFirstFrench === null ? null : Math.round(this.epFirstFrench),
+      lines: this.session.episodeSummary().lines,
+      lateLines: this.session.episodeSummary().late,
+      restarts: this.epRestarts,
+      refetches: this.epRefetches,
+      minutes: Math.round(this.epPlaySecs / 6) / 10,
+      length: lengthBucket(video && Number.isFinite(video.duration) ? video.duration : this.epPlaySecs),
+      pace: paceBucket(this.session.paceWpm),
+    });
+  }
+
+  private resetEpisode(videoId: string): void {
+    this.finishEpisode();
+    this.episodeId = videoId;
+    this.epPlaySecs = 0;
+    this.epStartedAt = performance.now();
+    this.epFirstFrench = null;
+    this.epRestarts = 0;
+    this.epRefetches = 0;
+    this.epSent = false;
+    this.feedback = null;
+    this.feedbackDone = false;
+    this.frenchSeen = null;
+  }
+
+  /** Near the end of an episode watched for a while, asks the two questions once. */
+  private maybeAskFeedback(video: HTMLVideoElement): void {
+    if (!IS_TESTER || this.feedbackDone || this.feedback || this.epPlaySecs < MIN_FEEDBACK_SECS) return;
+    const remaining = video.duration - video.currentTime;
+    if (!video.ended && !(Number.isFinite(remaining) && remaining < END_WINDOW_SECS && remaining >= 0)) return;
+    this.feedbackDone = true;
+    this.feedback = { stage: 'enjoy', until: performance.now() + FEEDBACK_MS, enjoy: null };
+    this.finishEpisode();
+    this.lastKey = '';
+  }
+
+  private feedbackProps(): CaptionProps['feedback'] {
+    const card = this.feedback;
+    if (!card) return null;
+    return {
+      stage: card.stage,
+      onEnjoy: (value) => {
+        card.enjoy = value;
+        card.stage = 'follow';
+        card.until = performance.now() + FEEDBACK_MS;
+        this.lastKey = '';
+      },
+      onFollow: (follow) => {
+        if (card.enjoy !== null) this.emit({ kind: 'rate', enjoy: card.enjoy, follow });
+        card.stage = 'thanks';
+        card.until = performance.now() + 1500;
+        this.lastKey = '';
+      },
+    };
   }
 
   /** Dev panel: saves this episode's English lines to a local file, for the model eval. */
@@ -150,12 +362,37 @@ export class CaptionController {
   }
 
   private onKey(event: KeyboardEvent, down: boolean): void {
-    if (event.key.toLowerCase() !== REVEAL_KEY || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === REPORT_KEY && down && !event.repeat) {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName))) return;
+      this.onReport();
+      return;
+    }
+    if (key !== REVEAL_KEY) return;
+    if (down && !this.revealing) {
+      // Remember what is being revealed, to record how long the English is held and how fast the line is.
+      const french = this.frenchNow();
+      this.revealStart = french ? { at: performance.now(), tier: french.tier, wps: french.wps } : null;
+    } else if (!down && this.revealStart) {
+      const { at, tier, wps } = this.revealStart;
+      this.revealStart = null;
+      this.emit({
+        kind: 'reveal',
+        tier,
+        hour: this.hourRounded(),
+        wps: Math.min(100, Math.round(wps * 100) / 100),
+        ms: Math.min(600_000, Math.round(performance.now() - at)),
+      });
+    }
     this.revealing = down;
   }
 
   start(): void {
-    if (this.running || this.failed) return;
+    this.wanted = true;
+    // Until the welcome page is finished, the tester build leaves Netflix completely alone.
+    if (this.running || this.failed || this.needsSetup) return;
     this.running = true;
     this.settle();
     this.beginTrackRecovery();
@@ -165,8 +402,12 @@ export class CaptionController {
   }
 
   stop(): void {
+    // A stop caused by missing setup keeps `wanted`, so finishing setup starts it at once.
+    if (!this.needsSetup) this.wanted = false;
     if (!this.running) return;
     this.session?.flush();
+    this.emitTick();
+    this.sendEvents();
     this.teardown();
     this.command('restore-track');
   }
@@ -186,6 +427,11 @@ export class CaptionController {
   private fail(error: unknown): void {
     console.warn('[subtitle-learning] caption layer stopped:', error);
     this.failed = true;
+    this.epRestarts++;
+    if (browser.runtime?.id) {
+      this.emit({ kind: 'error', message: String(error).replace(/\s+/g, ' ').slice(0, 160), build: browser.runtime.getManifest().version });
+      this.sendEvents();
+    }
     this.teardown();
     // Once the extension itself has been reloaded, this copy can't recover.
     if (!browser.runtime?.id) return;
@@ -232,6 +478,7 @@ export class CaptionController {
     if (now - this.lastRecovery < RECOVER_EVERY_MS) return;
     this.lastRecovery = now;
     this.recoveries++;
+    if (this.trackStatus === 'kept') this.epRefetches++;
     this.command(this.trackStatus === 'kept' ? 'refresh-track' : 'ensure-english');
   }
 
@@ -361,8 +608,14 @@ export class CaptionController {
   private watchVideo(video: HTMLVideoElement | null): void {
     if (video === this.watchedVideo) return;
     this.watchedVideo = video;
-    video?.addEventListener('seeking', () => this.settle());
+    video?.addEventListener('seeking', () => {
+      this.settle();
+      if (video.currentTime < this.lastPlayTime - 1) this.noteStruggle('rewind');
+    });
     video?.addEventListener('seeked', () => this.settle());
+    video?.addEventListener('pause', () => {
+      if (!video.seeking && !video.ended) this.noteStruggle('pause');
+    });
   }
 
   /** The slower work: runs a few times a second rather than every frame. */
@@ -386,6 +639,7 @@ export class CaptionController {
     const videoId = location.pathname.match(/^\/watch\/(\d+)/)?.[1];
     if (!session || !video || !videoId) return;
     session.setEpisode(videoId);
+    if (videoId !== this.episodeId) this.resetEpisode(videoId);
 
     const layout = this.store.layoutKey();
     if (layout !== this.lastLayout) {
@@ -397,6 +651,29 @@ export class CaptionController {
     }
     const counting = !video.paused && !video.seeking && document.visibilityState === 'visible';
     session.tick(video.currentTime, counting);
+
+    const now = performance.now();
+    const dt = Math.min(1, (now - this.lastCountAt) / 1000);
+    this.lastCountAt = now;
+    if (counting) {
+      this.playSecs += dt;
+      this.epPlaySecs += dt;
+    }
+    this.lastPlayTime = video.currentTime;
+    if (now - this.lastTickAt >= TICK_EVERY_MS) {
+      this.emitTick();
+      this.sendEvents();
+    }
+    // Expire the small messages, and redraw once so they disappear.
+    if (this.toast && now > this.toastUntil) {
+      this.toast = null;
+      this.lastKey = '';
+    }
+    if (this.feedback && now > this.feedback.until) {
+      this.feedback = null;
+      this.lastKey = '';
+    }
+    this.maybeAskFeedback(video);
   }
 
   private displayLines(cue: Cue): Run[][] {
@@ -432,19 +709,36 @@ export class CaptionController {
     const source = chooseSource(active, this.nativeText, settling);
     const debug = import.meta.env.DEV ? this.debugLabel(source, t) : undefined;
     const shown = active.map((cue) => ({ ...cue, lines: this.displayLines(cue) }));
+    this.noteFrench(video.paused);
 
-    const key = JSON.stringify([source, shown.map((c) => c.lines), this.nativeText, this.nativePlacement, this.box, this.style, debug]);
+    const key = JSON.stringify([source, shown.map((c) => c.lines), this.nativeText, this.nativePlacement, this.box, this.style, debug, this.toast, this.feedback?.stage]);
     if (key === this.lastKey) return;
     this.lastKey = key;
 
     const blocks = buildBlocks(source, shown, this.nativeText, this.nativePlacement, this.bottomOffset);
-    render(<Caption blocks={blocks} box={this.box} style={this.style} debug={debug} />, this.mount);
+    render(
+      <Caption blocks={blocks} box={this.box} style={this.style} debug={debug} toast={this.toast ?? undefined} feedback={this.feedbackProps()} />,
+      this.mount,
+    );
 
     // Stay inside the fullscreen element so the layer survives fullscreen.
     const parent = document.fullscreenElement ?? document.body;
     if (this.host.parentElement !== parent) parent.append(this.host);
     // Netflix's captions are hidden only once ours are actually drawn.
     if (blocks.length > 0 && !this.hideStyle.isConnected) document.documentElement.append(this.hideStyle);
+  }
+
+  /** Notes when a new piece of French reaches the screen, for the struggle signals and time-to-first-French. */
+  private noteFrench(paused: boolean): void {
+    if (!IS_TESTER || paused) return;
+    const french = this.frenchNow();
+    if (!french) return;
+    // A pause on French that was already showing doesn't restart the clock.
+    const seen = this.frenchSeen;
+    if (!seen || seen.tier !== french.tier || seen.wps !== french.wps) {
+      this.frenchSeen = { at: performance.now(), tier: french.tier, wps: french.wps, flagged: false };
+    }
+    if (this.epFirstFrench === null) this.epFirstFrench = (performance.now() - this.epStartedAt) / 1000;
   }
 
   private debugLabel(source: string, t: number): string {

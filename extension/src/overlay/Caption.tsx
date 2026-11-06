@@ -1,6 +1,7 @@
 // The caption layer drawn over the video in place of Netflix's own captions.
 // It copies Netflix's type and placement so it can't be told apart from them.
 import type { Block } from './display';
+import { FEEDBACK_CSS, FeedbackCard, type FeedbackStage } from './FeedbackCard';
 
 export interface CaptionStyle {
   /** Font size as a fraction of the picture height. */
@@ -25,6 +26,10 @@ export interface CaptionProps {
   box: { left: number; top: number; width: number; height: number };
   style: CaptionStyle;
   debug?: string;
+  /** A short confirmation, such as after pressing R. */
+  toast?: string;
+  /** The question after an episode, when one is showing. */
+  feedback?: { stage: FeedbackStage; onEnjoy(value: 1 | 2 | 3 | 4 | 5): void; onFollow(value: 'yes' | 'mostly' | 'no'): void } | null;
 }
 
 export const CAPTION_CSS = `
@@ -51,9 +56,21 @@ export const CAPTION_CSS = `
   font: 11px/1.4 ui-monospace, Menlo, Consolas, monospace;
   color: rgba(255, 255, 255, 0.55);
 }
+.toast {
+  position: absolute;
+  top: 7%;
+  right: 3%;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: rgba(25, 25, 25, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font: 13px/1.3 -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+}
+${FEEDBACK_CSS}
 `;
 
-export function Caption({ blocks, box, style, debug }: CaptionProps) {
+export function Caption({ blocks, box, style, debug, toast, feedback }: CaptionProps) {
   const fontSize = `${Math.min(72, Math.max(14, box.height * style.fontRatio))}px`;
   return (
     <div class="layer" style={{ left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` }}>
@@ -82,6 +99,8 @@ export function Caption({ blocks, box, style, debug }: CaptionProps) {
           ))}
         </div>
       ))}
+      {toast && <div class="toast" data-testid="toast">{toast}</div>}
+      {feedback && <FeedbackCard stage={feedback.stage} onEnjoy={feedback.onEnjoy} onFollow={feedback.onFollow} />}
       {debug && <div class="debug" data-testid="debug-label">{debug}</div>}
     </div>
   );
