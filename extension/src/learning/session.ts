@@ -5,7 +5,7 @@
 // a line already on screen never changes.
 
 import { type LineResult, type ReportRequest, speedBin, type TranslateRequest, type TranslateResponse } from '../../../shared/protocol';
-import { FRENCH, type Tier, WORDS_PER_HOUR } from '../engine/constants';
+import { FRENCH, RETAINED_AT, type Tier, WORDS_PER_HOUR } from '../engine/constants';
 import { targetDensity } from '../engine/schedule';
 import { type Candidate, cloneState, createState, type EngineLine, type EngineState, hoursOf, processLine, retainedCount } from '../engine/s6r';
 import { emptyStore, type ExposureStore, offerHeldOut, recordShown, unitKey } from '../study/exposure';
@@ -48,9 +48,11 @@ export interface SessionStats {
   late: number;
   tiers: [number, number, number, number];
   bySpeed: [number, number, number, number];
+  /** French units shown whose words were all already known (shown 25 times before). */
+  knownUnits: number;
 }
 
-const freshStats = (): SessionStats => ({ lines: 0, words: 0, l2Words: 0, linesFrench: 0, late: 0, tiers: [0, 0, 0, 0], bySpeed: [0, 0, 0, 0] });
+const freshStats = (): SessionStats => ({ lines: 0, words: 0, l2Words: 0, linesFrench: 0, late: 0, tiers: [0, 0, 0, 0], bySpeed: [0, 0, 0, 0], knownUnits: 0 });
 
 interface Planned {
   placed: Candidate[];
@@ -248,6 +250,8 @@ export class LearningSession {
       s.tiers[c.tier - 1]!++;
       s.l2Words += c.end - c.start;
       s.bySpeed[speedBin(wps)]!++;
+      // This line's showing has already been counted, so "known before" means one fewer.
+      if (c.lemmas.length > 0 && c.lemmas.every((l) => (this.state.lemmaCounts.get(l) ?? 0) - 1 >= RETAINED_AT)) s.knownUnits++;
     }
     if (shown.length > 0) s.linesFrench++;
 
@@ -269,6 +273,11 @@ export class LearningSession {
     const stats = this.stats;
     this.stats = freshStats();
     return stats;
+  }
+
+  /** How many words the learner knows right now (shown 25 times). */
+  knownWords(): number {
+    return retainedCount(this.state);
   }
 
   /** The totals for the episode so far, for its summary event. */

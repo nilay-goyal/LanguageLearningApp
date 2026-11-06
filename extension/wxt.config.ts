@@ -24,7 +24,7 @@ export default defineConfig({
     define: { __BUILD_TIME__: JSON.stringify(new Date().toISOString().slice(5, 16).replace('T', ' ')) },
   }),
   manifest: ({ mode }) => ({
-    name: mode === 'development' ? 'Subtitle Learning (dev)' : 'Subtitle Learning (test)',
+    name: mode === 'development' ? 'Subtitle Learning (dev)' : mode === 'tester' || mode === 'tester-test' ? 'Subtitle Learning (test)' : 'Subtitle Learning',
     description: 'Learn French while you watch. Your subtitles change a little at a time.',
     // No broad permissions: storage for progress, and access to Netflix and our own service only.
     permissions: ['storage'],

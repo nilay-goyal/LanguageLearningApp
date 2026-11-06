@@ -4,6 +4,7 @@
 import { render } from 'preact';
 import { lengthBucket, paceBucket, type ReportRequest, type TelemetryEvent } from '../../../shared/protocol';
 import { IS_TESTER } from '../config';
+import { sendAction } from '../progress/storage';
 import {
   COMMAND_MESSAGE,
   type CommandMessage,
@@ -28,6 +29,7 @@ import {
   LAST_ERROR_KEY,
   LEARNER_KEY,
   PACE_KEY,
+  PROGRESS_KEY,
   RELAX_TICKS_KEY,
   REPORT_MESSAGE,
   REPORTED_KEY,
@@ -173,7 +175,7 @@ export class CaptionController {
   }
 
   private async loadLearner(): Promise<void> {
-    const stored = await browser.storage.local.get([LEARNER_KEY, PACE_KEY, RELAX_TICKS_KEY, EXPOSURE_KEY, REPORTED_KEY, SETUP_KEY]);
+    const stored = await browser.storage.local.get([LEARNER_KEY, PACE_KEY, RELAX_TICKS_KEY, EXPOSURE_KEY, REPORTED_KEY, SETUP_KEY, PROGRESS_KEY]);
     const session = new LearningSession(
       {
         translate: (request) =>
@@ -190,6 +192,9 @@ export class CaptionController {
     // A tester starts at the level chosen on the welcome page, unless they have already begun.
     const setup = stored[SETUP_KEY] as { startHour?: number } | undefined;
     if (IS_TESTER && setup?.startHour && !stored[LEARNER_KEY]) session.jump(setup.startHour, true, 0);
+    // The product starts at the level picked in onboarding, unless they have already begun.
+    const picked = (stored[PROGRESS_KEY] as { onboarding?: { startHour?: number } | null } | undefined)?.onboarding?.startHour;
+    if (!IS_TESTER && picked && !stored[LEARNER_KEY]) session.jump(picked, true, 0);
     this.session = session;
     await this.refreshSetup();
   }
@@ -218,12 +223,34 @@ export class CaptionController {
   }
 
   /** Sends what played since the last call: seconds, and how much French at each tier. */
+  /** Product build: tells the background how long French captions were watched, so progress, streak and quests move. */
+  private sendProgress(): void {
+    const session = this.session;
+    if (!session || !browser.runtime?.id) return;
+    this.lastTickAt = performance.now();
+    // Whole seconds only. The remainder stays for next time, so no time is lost.
+    const whole = Math.floor(this.playSecs);
+    if (whole < 1) return;
+    this.playSecs -= whole;
+    const stats = session.drainStats();
+    const path = location.pathname.match(/^\/watch\/\d{1,12}/)?.[0];
+    void sendAction({
+      type: 'watch',
+      secs: Math.min(whole, 3600),
+      ...(path ? { path } : {}),
+      shown: stats.tiers.reduce((a, b) => a + b, 0),
+      known: stats.knownUnits,
+      knownWords: session.knownWords(),
+    });
+  }
+
   private emitTick(): void {
+    if (!IS_TESTER) return this.sendProgress();
     const session = this.session;
     const secs = Math.round(this.playSecs);
     this.playSecs = 0;
     this.lastTickAt = performance.now();
-    if (!session || !IS_TESTER) return;
+    if (!session) return;
     const stats = session.drainStats();
     if (secs <= 0 && stats.lines === 0) return;
     this.emit({

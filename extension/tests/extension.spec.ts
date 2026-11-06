@@ -483,3 +483,38 @@ test('brings Netflix captions back if our code fails', async () => {
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => document.querySelector('video')!.currentTime)).toBeGreaterThan(before);
 });
+
+test('watching fills progress, and a new learner starts at the level picked in onboarding', async () => {
+  apiHandler = allFrench;
+  await worker.evaluate(
+    () => chrome.storage.local.set({ progress: { version: 1, onboarding: { language: 'fr', levelId: 'shows', startHour: 350, goalMin: 20, nudge: true, done: true } } }),
+  );
+  const page = await openWatch();
+  await expectCaption(page, /^en1 line/);
+  // Starts at the picked level, with no saved learner before this.
+  await expect.poll(async () => ((await savedLearner())?.wordsParsed ?? 0) >= 350 * 8400, { timeout: 15_000 }).toBe(true);
+  await page.waitForTimeout(6000);
+
+  // Leaving the page reports what was watched.
+  await page.goto('about:blank');
+  const progress = () => worker.evaluate(() => chrome.storage.local.get('progress').then((s) => s.progress));
+  await expect.poll(async () => (await progress()).totalSecs, { timeout: 10_000 }).toBeGreaterThanOrEqual(4);
+  const p = await progress();
+  expect(p.lastWatch).toBe('/watch/1');
+  expect(p.xp).toBeGreaterThan(0);
+  expect(p.challenge.secs).toBe(p.totalSecs);
+  expect(Object.values(p.knownByDay as Record<string, number>)).toHaveLength(1);
+  expect(p.onboarding.startHour).toBe(350);
+});
+
+test('paused or hidden time is not counted as watching', async () => {
+  apiHandler = allFrench;
+  const page = await openWatch();
+  await expectCaption(page, /^en1 line/);
+  await page.evaluate(() => document.querySelector('video')!.pause());
+  await page.waitForTimeout(4000);
+  await page.goto('about:blank');
+  await page.waitForTimeout(1500);
+  const p = await worker.evaluate(() => chrome.storage.local.get('progress').then((s) => s.progress));
+  expect(p?.totalSecs ?? 0).toBeLessThan(3);
+});

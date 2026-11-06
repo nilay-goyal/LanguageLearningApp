@@ -229,3 +229,53 @@ describe('saved state', () => {
     expect(deserializeState(undefined)).toBeUndefined();
   });
 });
+
+describe('known units', () => {
+  const unitsFor = (r: TranslateRequest): TranslateOutcome => {
+    const results: Record<string, LineResult> = {};
+    for (const l of r.lines) {
+      const n = l.words[2];
+      results[l.hash] = { units: [{ start: 0, end: 1, text: 'mot', lemmas: [`m${n}`], score: 2 }], full: null };
+    }
+    return { ok: true, response: { results, stats: { cached: 0, translated: r.lines.length, dropped: 0, refused: false, costUsd: 0 } } };
+  };
+
+  async function play(knownBefore: number) {
+    const cues = Array.from({ length: 60 }, (_, i) => cue(i, `line number ${i} says something here`));
+    const state = createState(400);
+    for (let i = 0; i < 60; i++) state.lemmaCounts.set(`m${i}`, knownBefore);
+    const s = new LearningSession({ translate: async (r) => unitsFor(r), save: () => undefined }, state);
+    s.relaxTicks = true;
+    s.setEpisode('1');
+    s.setLines(await buildLines(cues), 0);
+    for (let i = 0; i < 6; i++) {
+      s.tick(0, false);
+      await flush();
+    }
+    for (let t = 0; t <= 170; t += 1) s.tick(t, true);
+    return s;
+  }
+
+  it('counts shown units whose words were already known', async () => {
+    const s = await play(30);
+    const known = s.knownWords();
+    const stats = s.drainStats();
+    const shown = stats.tiers.reduce((a, b) => a + b, 0);
+    expect(shown).toBeGreaterThan(0);
+    expect(stats.knownUnits).toBe(shown);
+    expect(known).toBeGreaterThanOrEqual(60);
+  });
+
+  it('does not count units the learner is still learning', async () => {
+    const s = await play(3);
+    const stats = s.drainStats();
+    expect(stats.tiers.reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+    expect(stats.knownUnits).toBe(0);
+  });
+
+  it('starts counting again after the stats are collected', async () => {
+    const s = await play(30);
+    s.drainStats();
+    expect(s.drainStats().knownUnits).toBe(0);
+  });
+});
