@@ -277,7 +277,7 @@ test('shows French in the captions, tints partial lines, and sends the client to
         }),
       { timeout: 30_000 },
     )
-    .toBe('rgb(242, 227, 190)');
+    .toBe('rgb(255, 224, 74)');
 });
 
 test('never changes a line while it is on screen', async () => {
@@ -517,4 +517,134 @@ test('paused or hidden time is not counted as watching', async () => {
   await page.waitForTimeout(1500);
   const p = await worker.evaluate(() => chrome.storage.local.get('progress').then((s) => s.progress));
   expect(p?.totalSecs ?? 0).toBeLessThan(3);
+});
+
+// ---- The hover card (product build) ----
+
+const lookupAnswer = { lemma: 'ligne', pos: 'noun', gender: 'f', ipa: '/liɲ/', gloss: 'line (of text)' };
+/** The mock service answers dictionary requests, and translations as before. */
+const withLookup = (lookup: { status: number; body: unknown } = { status: 200, body: lookupAnswer }) => (body: any) => (body.french ? lookup : allFrench(body));
+
+/** Waits for a French word on screen, slows the video right down, and moves the pointer onto the word. */
+async function hoverAFrenchWord(page: Page) {
+  const word = page.locator('[data-testid="french-word"]').first();
+  await expect(word).toBeVisible({ timeout: 40_000 });
+  await page.evaluate(() => { document.querySelector('video')!.playbackRate = 0.25; });
+  await word.hover();
+  return word;
+}
+const videoPaused = (page: Page) => page.evaluate(() => document.querySelector('video')!.paused);
+
+test('hover: pauses the video and shows what the word means', async () => {
+  apiHandler = withLookup();
+  const page = await openAtStage(250);
+  await hoverAFrenchWord(page);
+
+  const card = page.getByTestId('hover-card');
+  await expect(card).toBeVisible();
+  expect(await videoPaused(page)).toBe(true);
+  await expect(page.getByTestId('paused-note')).toHaveText('Paused while you look');
+  await expect(page.getByTestId('hover-french')).toHaveText('la ligne');
+  await expect(page.getByTestId('hover-ipa')).toHaveText('/liɲ/');
+  await expect(page.getByTestId('hover-chip')).toHaveText('noun · fem. · from ligne');
+  await expect(page.getByTestId('hover-gloss')).toHaveText('line (of text)');
+  await expect(page.getByTestId('hover-line')).toContainText(/en1 line \d+/);
+  await expect(page.getByTestId('mini-minutes')).toContainText('/20 min');
+  // The card is set in the design's fonts, loaded from the extension.
+  expect(await page.evaluate(() => document.fonts.check("700 20px 'Bricolage Grotesque'"))).toBe(true);
+  await page.screenshot({ path: 'test-results/hover/card.png' });
+
+  // The card stays inside the picture.
+  const box = await card.boundingBox();
+  const view = page.viewportSize()!;
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(view.width);
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(view.height);
+
+  // Leaving lets the video carry on, and the card goes.
+  await page.mouse.move(2, 2);
+  await expect(card).toBeHidden();
+  await expect.poll(() => videoPaused(page)).toBe(false);
+});
+
+test('hover: the pointer can cross onto the card without it closing', async () => {
+  apiHandler = withLookup();
+  const page = await openAtStage(250);
+  await hoverAFrenchWord(page);
+  const card = page.getByTestId('hover-card');
+  await expect(card).toBeVisible();
+  await card.hover();
+  await page.waitForTimeout(600);
+  await expect(card).toBeVisible();
+  expect(await videoPaused(page)).toBe(true);
+});
+
+test('hover: a pause the viewer made stays a pause', async () => {
+  apiHandler = withLookup();
+  const page = await openAtStage(250);
+  const word = page.locator('[data-testid="french-word"]').first();
+  await expect(word).toBeVisible({ timeout: 40_000 });
+  await page.evaluate(() => document.querySelector('video')!.pause());
+  await word.hover();
+  await expect(page.getByTestId('hover-card')).toBeVisible();
+  await expect(page.getByTestId('paused-note')).toHaveCount(0);
+  await page.mouse.move(2, 2);
+  await expect(page.getByTestId('hover-card')).toBeHidden();
+  await page.waitForTimeout(500);
+  expect(await videoPaused(page)).toBe(true);
+});
+
+test('hover: if the meaning cannot be fetched it still shows the English the French replaced', async () => {
+  apiHandler = withLookup({ status: 500, body: { error: 'upstream' } });
+  const page = await openAtStage(250);
+  await hoverAFrenchWord(page);
+  await expect(page.getByTestId('hover-card')).toBeVisible();
+  await expect(page.getByTestId('hover-gloss')).toHaveText('en1 line');
+  await expect(page.getByTestId('hover-chip')).toHaveCount(0);
+  await expect(page.getByTestId('hover-ipa')).toHaveText('');
+  await expect(page.getByTestId('save')).toBeEnabled();
+});
+
+test('hover: S saves the word once, and it lands in the saved words', async () => {
+  apiHandler = withLookup();
+  const page = await openAtStage(250);
+  await hoverAFrenchWord(page);
+  await expect(page.getByTestId('hover-card')).toBeVisible();
+  await page.keyboard.press('s');
+  await expect(page.getByTestId('save')).toHaveText('Saved');
+  await page.keyboard.press('s');
+  const saved = () => worker.evaluate(() => chrome.storage.local.get('progress').then((s) => s.progress?.saved as { french: string; english: string }[] | undefined));
+  await expect.poll(async () => (await saved())?.length).toBe(1);
+  expect((await saved())![0]).toMatchObject({ french: 'la ligne', english: 'en1 line' });
+  expect((await worker.evaluate(() => chrome.storage.local.get('progress').then((s) => s.progress.quests.items.find((q: any) => q.id === 'save').progress)))).toBe(1);
+});
+
+test('hover: K says you know it, which counts the words as known and closes the card', async () => {
+  apiHandler = withLookup();
+  const page = await openAtStage(250);
+  await hoverAFrenchWord(page);
+  await expect(page.getByTestId('hover-card')).toBeVisible();
+  await page.keyboard.press('k');
+  await expect(page.getByTestId('hover-card')).toBeHidden();
+  await expect.poll(async () => (await savedLearner())?.lemmaCounts?.ligne ?? 0).toBeGreaterThanOrEqual(25);
+  expect((await savedLearner())?.lemmaCounts?.le ?? 0).toBeGreaterThanOrEqual(25);
+});
+
+test('hover: Easier and Harder step how quickly French is added, and stop at the ends', async () => {
+  apiHandler = withLookup();
+  const page = await openAtStage(250);
+  await hoverAFrenchWord(page);
+  const pace = () => worker.evaluate(() => chrome.storage.local.get('pace').then((s) => s.pace as number | undefined));
+  const harder = page.getByTestId('harder');
+  const easier = page.getByTestId('easier');
+  await expect(harder).toBeEnabled();
+  await harder.click();
+  await expect.poll(pace).toBe(1.2);
+  await expect(harder).toBeDisabled();
+  await easier.click();
+  await expect.poll(pace).toBe(1);
+  await easier.click();
+  await expect.poll(pace).toBe(0.75);
+  await expect(easier).toBeDisabled();
 });

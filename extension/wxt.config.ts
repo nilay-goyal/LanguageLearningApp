@@ -29,6 +29,8 @@ export default defineConfig({
     // No broad permissions: storage for progress, and access to Netflix and our own service only.
     permissions: ['storage'],
     action: { default_title: 'Subtitle Learning' },
+    // The fonts for the hover card are loaded by the Netflix page from the extension's own files, and only there.
+    web_accessible_resources: [{ resources: ['fonts/*.woff2'], matches: ['https://www.netflix.com/*'] }],
     host_permissions: ['https://www.netflix.com/*', API_HOST, ...(mode === 'development' || mode === 'tester-test' ? ['http://localhost/*'] : [])],
   }),
 });

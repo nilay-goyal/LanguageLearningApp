@@ -1,6 +1,6 @@
 // The background script: shows the on/off state and the "check ready" dot, and makes every
 // request to our service. The page itself can't reach it, and the invite code stays here.
-import type { Grade, MeResponse, OverBudgetResponse, ReportRequest, TelemetryEvent, TranslateRequest, TranslateResponse } from '../../shared/protocol';
+import type { Grade, LookupRequest, LookupResponse, MeResponse, OverBudgetResponse, ReportRequest, TelemetryEvent, TranslateRequest, TranslateResponse } from '../../shared/protocol';
 import { API_URL, IS_TESTER } from '../src/config';
 import type { TranslateOutcome } from '../src/learning/session';
 import { type Action, type ActionResult, applyAction, isAction } from '../src/progress/actions';
@@ -16,6 +16,7 @@ import {
   INVITE_KEY,
   isEnabledValue,
   LEARNER_KEY,
+  LOOKUP_MESSAGE,
   PROGRESS_KEY,
   PROGRESS_MESSAGE,
   REPORT_MESSAGE,
@@ -187,6 +188,16 @@ export default defineBackground(() => {
       case REPORT_MESSAGE:
         void api('/v1/report', 'POST', message.report as ReportRequest).then((r) => sendResponse({ ok: r.ok }));
         return true;
+      case LOOKUP_MESSAGE: {
+        const request = message.request as Partial<LookupRequest> | undefined;
+        const text = (v: unknown, max: number) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
+        if (!request || request.lang !== 'fr' || !text(request.french, 120) || !text(request.english, 120) || (request.line !== undefined && !text(request.line, 500))) {
+          sendResponse({ ok: false, result: null });
+          return false;
+        }
+        void api<LookupResponse>('/v1/lookup', 'POST', request).then((r) => sendResponse({ ok: r.ok, result: r.ok ? r.body : null }));
+        return true;
+      }
       case GRADE_MESSAGE:
         void api<{ grades: Grade[] }>('/v1/grade', 'POST', { items: message.items }).then((r) => sendResponse({ ok: r.ok, grades: r.body?.grades ?? null }));
         return true;

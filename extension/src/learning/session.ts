@@ -275,6 +275,18 @@ export class LearningSession {
     return stats;
   }
 
+  /**
+   * "I know it": counts these words as known from now on. The plan isn't thrown away, because a line on screen
+   * must not change under the viewer. Lines planned later simply see the word as known.
+   */
+  markKnown(lemmas: string[]): void {
+    for (const state of [this.state, this.planState]) {
+      for (const lemma of lemmas) state.lemmaCounts.set(lemma, Math.max(state.lemmaCounts.get(lemma) ?? 0, RETAINED_AT));
+    }
+    this.unsaved++;
+    this.flush();
+  }
+
   /** How many words the learner knows right now (shown 25 times). */
   knownWords(): number {
     return retainedCount(this.state);

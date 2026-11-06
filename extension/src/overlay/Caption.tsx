@@ -1,7 +1,12 @@
 // The caption layer drawn over the video in place of Netflix's own captions.
 // It copies Netflix's type and placement so it can't be told apart from them.
+import type { RunUnit } from '../subtitles/ttml';
 import type { Block } from './display';
 import { FEEDBACK_CSS, FeedbackCard, type FeedbackStage } from './FeedbackCard';
+import { HoverLayer, type HoverProps } from './HoverCard';
+
+/** A French word's identity, to tell which one the hover card is for. */
+export const unitKey = (unit: RunUnit) => `${unit.french}|${unit.english}`;
 
 export interface CaptionStyle {
   /** Font size as a fraction of the picture height. */
@@ -21,6 +26,12 @@ export const DEFAULT_CAPTION_STYLE: CaptionStyle = {
 };
 
 export interface CaptionProps {
+  /** The product build: yellow French, and French words that can be hovered. The study build keeps its plain tint. */
+  product?: boolean;
+  /** The hover card, the paused note and the mini bar, while a French word is being looked at. */
+  hover?: HoverProps | null;
+  onWord?: (unit: RunUnit, rect: DOMRect) => void;
+  onWordLeave?: () => void;
   blocks: Block[];
   /** Video box in viewport pixels. */
   box: { left: number; top: number; width: number; height: number };
@@ -48,6 +59,9 @@ export const CAPTION_CSS = `
 }
 .line { white-space: pre-wrap; text-wrap: balance; }
 .l2 { color: #f2e3be; }
+.product .l2 { color: #ffe04a; }
+.word { pointer-events: auto; cursor: pointer; }
+.product .word.active { color: #dccbff; border-bottom: 3px solid #b66bec; padding: 0 2px; }
 .reveal { display: block; font-size: 0.72em; opacity: 0.8; margin-top: 0.15em; }
 .debug {
   position: absolute;
@@ -70,10 +84,11 @@ export const CAPTION_CSS = `
 ${FEEDBACK_CSS}
 `;
 
-export function Caption({ blocks, box, style, debug, toast, feedback }: CaptionProps) {
+export function Caption({ blocks, box, style, debug, toast, feedback, product, hover, onWord, onWordLeave }: CaptionProps) {
   const fontSize = `${Math.min(72, Math.max(14, box.height * style.fontRatio))}px`;
+  const active = hover ? unitKey(hover.state.unit) : null;
   return (
-    <div class="layer" style={{ left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` }}>
+    <div class={product ? 'layer product' : 'layer'} style={{ left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` }}>
       {blocks.map((block, b) => (
         <div
           class="block"
@@ -92,6 +107,20 @@ export function Caption({ blocks, box, style, debug, toast, feedback }: CaptionP
           {block.lines.map((line, l) => (
             <div class="line" key={l}>
               {line.map((run, r) => {
+                if (product && run.unit && onWord) {
+                  const unit = run.unit;
+                  return (
+                    <span
+                      key={r}
+                      class={`l2 word${active === unitKey(unit) ? ' active' : ''}`}
+                      data-testid="french-word"
+                      onMouseEnter={(e) => onWord(unit, (e.currentTarget as HTMLElement).getBoundingClientRect())}
+                      onMouseLeave={onWordLeave}
+                    >
+                      {run.text}
+                    </span>
+                  );
+                }
                 const cls = run.l2 ? 'l2' : run.reveal ? 'reveal' : undefined;
                 return run.italic ? <i key={r} class={cls}>{run.text}</i> : <span key={r} class={cls}>{run.text}</span>;
               })}
@@ -99,6 +128,7 @@ export function Caption({ blocks, box, style, debug, toast, feedback }: CaptionP
           ))}
         </div>
       ))}
+      {hover && <HoverLayer {...hover} />}
       {toast && <div class="toast" data-testid="toast">{toast}</div>}
       {feedback && <FeedbackCard stage={feedback.stage} onEnjoy={feedback.onEnjoy} onFollow={feedback.onFollow} />}
       {debug && <div class="debug" data-testid="debug-label">{debug}</div>}

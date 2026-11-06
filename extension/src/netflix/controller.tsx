@@ -2,9 +2,12 @@
 // captions, and draws ours. If anything here throws, the layer removes itself and
 // Netflix's captions come back.
 import { render } from 'preact';
-import { lengthBucket, paceBucket, type ReportRequest, type TelemetryEvent } from '../../../shared/protocol';
+import { type LookupResponse, lengthBucket, paceBucket, type ReportRequest, type TelemetryEvent } from '../../../shared/protocol';
 import { IS_TESTER } from '../config';
-import { sendAction } from '../progress/storage';
+import { goalMinutes, minutesToday, streakNow, wordKey } from '../progress/progress';
+import type { Progress } from '../progress/types';
+import { sendAction, watchProgress } from '../progress/storage';
+import { loadPageFonts } from '../ui/fonts';
 import {
   COMMAND_MESSAGE,
   type CommandMessage,
@@ -13,8 +16,9 @@ import {
   TTML_MESSAGE,
   type TtmlMessage,
 } from '../messages';
-import { Caption, CAPTION_CSS, type CaptionProps, type CaptionStyle, DEFAULT_CAPTION_STYLE } from '../overlay/Caption';
+import { Caption, CAPTION_CSS, type CaptionProps, type CaptionStyle, DEFAULT_CAPTION_STYLE, unitKey } from '../overlay/Caption';
 import type { FeedbackStage } from '../overlay/FeedbackCard';
+import type { HoverProps } from '../overlay/HoverCard';
 import { buildBlocks, chooseSource, type Placement, syncSummary } from '../overlay/display';
 import { buildLines } from '../learning/lines';
 import { deserializeState, LearningSession, serializeState, type TranslateOutcome } from '../learning/session';
@@ -28,6 +32,7 @@ import {
   type JumpRequest,
   LAST_ERROR_KEY,
   LEARNER_KEY,
+  LOOKUP_MESSAGE,
   PACE_KEY,
   PROGRESS_KEY,
   RELAX_TICKS_KEY,
@@ -40,7 +45,7 @@ import {
 } from '../settings';
 import type { ExposureStore } from '../study/exposure';
 import { CueStore, isEpisodeLength } from '../subtitles/cueStore';
-import { type Cue, parseTtml, type Run, ttmlLanguage } from '../subtitles/ttml';
+import { type Cue, parseTtml, type Run, type RunUnit, ttmlLanguage } from '../subtitles/ttml';
 
 const NATIVE_SELECTOR = '.player-timedtext';
 const NATIVE_TEXT_SELECTOR = '.player-timedtext-text-container';
@@ -59,6 +64,15 @@ const RESTART_AFTER_MS = 5000;
 const MAX_RESTARTS = 5;
 /** Hold this key to see the English line under the French. */
 const REVEAL_KEY = 'e';
+/** With the hover card open: save the word, or say you already know it. */
+const SAVE_KEY = 's';
+const KNOW_KEY = 'k';
+/** After the pointer leaves a word or the card, the card waits this long, so the pointer can cross the gap. */
+const HOVER_GRACE_MS = 250;
+/** How quickly French is added: Easier and Harder step between these. */
+const PACES = [0.75, 1, 1.2];
+/** The hover card and caption colour are the product's. The study build keeps its plain tint and no hover. */
+const PRODUCT = !IS_TESTER;
 /** Press this key while French is on screen to report it as wrong. */
 const REPORT_KEY = 'r';
 /** Usage is sent in a batch this often. */
@@ -110,6 +124,12 @@ export class CaptionController {
   private lastLayout: string | null = null;
   private layoutBuild = 0;
   private revealing = false;
+
+  // ---- The hover card (product build) ----
+  private hover: { unit: RunUnit; anchor: { x: number; top: number; bottom: number }; paused: boolean; saved: boolean } | null = null;
+  private hoverTimer: ReturnType<typeof setTimeout> | undefined;
+  private lookups = new Map<string, LookupResponse | 'pending' | 'failed'>();
+  private progress: Progress | null = null;
 
   // ---- Tester study ----
   /** The tester build stays off until the welcome page is finished. */
@@ -171,6 +191,16 @@ export class CaptionController {
         sendResponse({ ...progress, running: this.running, needsSetup: this.needsSetup } satisfies TabStatus);
       }
     });
+    if (PRODUCT) {
+      // The mini bar shows the streak and today's minutes, and the card knows what is already saved.
+      watchProgress((p) => {
+        this.progress = p;
+        this.lastKey = '';
+      });
+      void loadPageFonts((file) => browser.runtime.getURL(`/fonts/${file}` as '/popup.html'));
+      // Asking early makes the browser load its voices, so the pronunciation button can appear.
+      if (typeof speechSynthesis !== 'undefined') speechSynthesis.getVoices();
+    }
     void this.loadLearner();
   }
 
@@ -388,9 +418,152 @@ export class CaptionController {
     return lines.length;
   }
 
+  // ---- The hover card ----
+
+  private anchorOf(rect: DOMRect) {
+    const { box } = this;
+    return { x: rect.left + rect.width / 2 - box.left, top: rect.top - box.top, bottom: rect.bottom - box.top };
+  }
+
+  /** The pointer is on a French word: pause the video and show what it means. */
+  private onWord = (unit: RunUnit, rect: DOMRect): void => {
+    clearTimeout(this.hoverTimer);
+    const anchor = this.anchorOf(rect);
+    if (this.hover && unitKey(this.hover.unit) === unitKey(unit)) {
+      this.hover.anchor = anchor;
+      return;
+    }
+    const video = this.watchedVideo;
+    // Only a pause we caused is undone afterwards. If the viewer had paused, it stays paused.
+    const weWillPause = !!video && !video.paused;
+    if (weWillPause) video.pause();
+    this.hover = { unit, anchor, paused: this.hover?.paused || weWillPause, saved: !!this.progress?.saved.some((w) => wordKey(w) === wordKey(unit)) };
+    void this.fetchLookup(unit);
+    this.lastKey = '';
+  };
+
+  private onWordLeave = (): void => this.scheduleClose();
+
+  private scheduleClose(): void {
+    clearTimeout(this.hoverTimer);
+    this.hoverTimer = setTimeout(() => this.closeHover(), HOVER_GRACE_MS);
+  }
+
+  private closeHover(): void {
+    clearTimeout(this.hoverTimer);
+    const hover = this.hover;
+    if (!hover) return;
+    this.hover = null;
+    const video = this.watchedVideo;
+    if (hover.paused && video?.paused && !video.ended) void video.play().catch(() => undefined);
+    this.lastKey = '';
+  }
+
+  private async fetchLookup(unit: RunUnit): Promise<void> {
+    const key = unitKey(unit).toLowerCase();
+    const known = this.lookups.get(key);
+    if (known && known !== 'failed') return;
+    this.lookups.set(key, 'pending');
+    try {
+      const reply = (await browser.runtime.sendMessage({ type: LOOKUP_MESSAGE, request: { lang: 'fr', french: unit.french, english: unit.english, line: unit.line } })) as { ok?: boolean; result?: unknown } | undefined;
+      this.lookups.set(key, reply?.ok && isLookup(reply.result) ? reply.result : 'failed');
+    } catch {
+      this.lookups.set(key, 'failed');
+    }
+    this.lastKey = '';
+  }
+
+  private hasFrenchVoice(): boolean {
+    return typeof speechSynthesis !== 'undefined' && speechSynthesis.getVoices().some((v) => v.lang.toLowerCase().startsWith('fr'));
+  }
+
+  private speak(unit: RunUnit): void {
+    if (!this.hasFrenchVoice()) return;
+    const utterance = new SpeechSynthesisUtterance(unit.french);
+    utterance.lang = 'fr-FR';
+    const voice = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith('fr'));
+    if (voice) utterance.voice = voice;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(utterance);
+  }
+
+  private saveHovered(): void {
+    const hover = this.hover;
+    if (!hover || hover.saved) return;
+    hover.saved = true;
+    void sendAction({ type: 'save', french: hover.unit.french, english: hover.unit.english });
+    this.lastKey = '';
+  }
+
+  private knowHovered(): void {
+    const hover = this.hover;
+    if (!hover) return;
+    this.session?.markKnown(hover.unit.lemmas);
+    this.toast = 'Marked as known';
+    this.toastUntil = performance.now() + TOAST_MS;
+    this.closeHover();
+  }
+
+  private paceIndex(): number {
+    const current = this.session?.pace ?? 1;
+    return PACES.reduce((best, v, i) => (Math.abs(v - current) < Math.abs(PACES[best]! - current) ? i : best), 0);
+  }
+
+  private stepPace(delta: -1 | 1): void {
+    const next = PACES[this.paceIndex() + delta];
+    if (next === undefined) return;
+    if (this.session) this.session.pace = next;
+    void browser.storage.local.set({ [PACE_KEY]: next });
+    this.lastKey = '';
+  }
+
+  private hoverProps(): HoverProps | null {
+    const hover = this.hover;
+    if (!hover) return null;
+    const now = Date.now();
+    const p = this.progress;
+    const at = this.paceIndex();
+    return {
+      state: {
+        unit: hover.unit,
+        anchor: hover.anchor,
+        lookup: this.lookups.get(unitKey(hover.unit).toLowerCase()) ?? 'pending',
+        saved: hover.saved,
+        paused: hover.paused && !!this.watchedVideo?.paused,
+        canSpeak: this.hasFrenchVoice(),
+      },
+      box: { width: this.box.width, height: this.box.height },
+      mini: { streak: p ? streakNow(p, now) : 0, minutes: p ? minutesToday(p, now) : 0, goal: p ? goalMinutes(p) : 20, canEasier: at > 0, canHarder: at < PACES.length - 1 },
+      onSpeak: () => this.speak(hover.unit),
+      onSave: () => this.saveHovered(),
+      onKnow: () => this.knowHovered(),
+      onEasier: () => this.stepPace(-1),
+      onHarder: () => this.stepPace(1),
+      onEnter: () => clearTimeout(this.hoverTimer),
+      onLeave: () => this.scheduleClose(),
+    };
+  }
+
+  /** Everything on the hover card that can change, so the layer redraws when it does. */
+  private hoverSignature(): string {
+    const props = this.hoverProps();
+    return props ? JSON.stringify([props.state, props.mini]) : '';
+  }
+
   private onKey(event: KeyboardEvent, down: boolean): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
+    // With the card open, S, K and Escape belong to it, not to Netflix.
+    if (this.hover && (key === SAVE_KEY || key === KNOW_KEY || key === 'escape')) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (down && !event.repeat) {
+        if (key === SAVE_KEY) this.saveHovered();
+        else if (key === KNOW_KEY) this.knowHovered();
+        else this.closeHover();
+      }
+      return;
+    }
     if (key === REPORT_KEY && down && !event.repeat) {
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName))) return;
@@ -449,6 +622,8 @@ export class CaptionController {
     this.hideStyle.remove();
     this.host.remove();
     this.lastKey = '';
+    clearTimeout(this.hoverTimer);
+    this.hover = null;
   }
 
   private fail(error: unknown): void {
@@ -738,13 +913,13 @@ export class CaptionController {
     const shown = active.map((cue) => ({ ...cue, lines: this.displayLines(cue) }));
     this.noteFrench(video.paused);
 
-    const key = JSON.stringify([source, shown.map((c) => c.lines), this.nativeText, this.nativePlacement, this.box, this.style, debug, this.toast, this.feedback?.stage]);
+    const key = JSON.stringify([source, shown.map((c) => c.lines), this.nativeText, this.nativePlacement, this.box, this.style, debug, this.toast, this.feedback?.stage, this.hoverSignature()]);
     if (key === this.lastKey) return;
     this.lastKey = key;
 
     const blocks = buildBlocks(source, shown, this.nativeText, this.nativePlacement, this.bottomOffset);
     render(
-      <Caption blocks={blocks} box={this.box} style={this.style} debug={debug} toast={this.toast ?? undefined} feedback={this.feedbackProps()} />,
+      <Caption blocks={blocks} box={this.box} style={this.style} debug={debug} toast={this.toast ?? undefined} feedback={this.feedbackProps()} product={PRODUCT} hover={this.hoverProps()} onWord={PRODUCT ? this.onWord : undefined} onWordLeave={this.onWordLeave} />,
       this.mount,
     );
 
@@ -774,4 +949,12 @@ export class CaptionController {
     const build = `v${browser.runtime.getManifest().version} ${__BUILD_TIME__}`;
     return `${build} · ${source} · ${this.store.describe()} · track ${this.trackStatus ?? '?'} · ${syncText} · ${t.toFixed(1)} s${this.session ? ` · ${this.session.describe()}` : ''}`;
   }
+}
+
+/** A meaning from the service, checked before it is shown. */
+function isLookup(value: unknown): value is LookupResponse {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Record<string, unknown>;
+  const text = (x: unknown) => typeof x === 'string' && x.length > 0 && x.length <= 120;
+  return text(v.lemma) && text(v.pos) && text(v.ipa) && text(v.gloss) && (v.gender === 'm' || v.gender === 'f' || v.gender === null);
 }

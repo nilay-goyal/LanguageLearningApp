@@ -194,6 +194,10 @@ test('watching: usage events, Hold E, a struggle signal, and R hides and reports
   const page = await openWatch();
   await page.evaluate(() => { document.querySelector('video')!.playbackRate = 4; });
 
+  // The study build has no hover card: French is plain, not a target.
+  await expect.poll(() => captionText(page), { timeout: 40_000 }).toMatch(/la ligne|FR en1/);
+  expect(await page.locator('[data-testid="french-word"]').count()).toBe(0);
+
   // Pause the moment French reaches the screen: that is a struggle signal, and the French stays up.
   await page.evaluate(
     (shadow) =>

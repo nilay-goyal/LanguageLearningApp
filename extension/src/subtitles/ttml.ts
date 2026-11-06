@@ -1,10 +1,23 @@
 // Parses Netflix TTML (IMSC1) subtitle documents into timed cues.
 
+/** What a French word or phrase on screen is, for the hover card. */
+export interface RunUnit {
+  french: string;
+  /** The English words it replaced. */
+  english: string;
+  /** The English line it came from. */
+  line: string;
+  tier: 1 | 2 | 3;
+  lemmas: string[];
+}
+
 export interface Run {
   text: string;
   italic?: boolean;
   /** Shown in the language being learned. */
   l2?: boolean;
+  /** For a French word or phrase of up to five words: what it is, so it can be hovered. */
+  unit?: RunUnit;
   /** The English line revealed while holding the key. */
   reveal?: boolean;
 }

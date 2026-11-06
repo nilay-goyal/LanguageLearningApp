@@ -27,17 +27,33 @@ describe('buildLines', () => {
 describe('hybridRuns', () => {
   it('replaces the chosen words and keeps surrounding punctuation', async () => {
     const l = await line('Where are the keys, Ross?');
-    expect(hybridRuns(l, [{ tier: 2, start: 2, end: 4, lemmas: [], text: 'les clés' }])).toEqual([
-      { text: 'Where are ' },
-      { text: 'les clés', l2: true },
-      { text: ', Ross?' },
-    ]);
+    const runs = hybridRuns(l, [{ tier: 2, start: 2, end: 4, lemmas: [], text: 'les clés' }]);
+    expect(runs).toMatchObject([{ text: 'Where are ' }, { text: 'les clés', l2: true }, { text: ', Ross?' }]);
+    expect(runs[0]!.unit).toBeUndefined();
   });
 
   it('keeps a capital at the start of the line, and all-caps', async () => {
     const l = await line('The keys are HERE NOW');
-    expect(hybridRuns(l, [{ tier: 2, start: 0, end: 2, lemmas: [], text: 'les clés' }])[0]).toEqual({ text: 'Les clés', l2: true });
-    expect(hybridRuns(l, [{ tier: 2, start: 3, end: 5, lemmas: [], text: 'ici maintenant' }])[1]).toEqual({ text: 'ICI MAINTENANT', l2: true });
+    expect(hybridRuns(l, [{ tier: 2, start: 0, end: 2, lemmas: [], text: 'les clés' }])[0]).toMatchObject({ text: 'Les clés', l2: true });
+    expect(hybridRuns(l, [{ tier: 2, start: 3, end: 5, lemmas: [], text: 'ici maintenant' }])[1]).toMatchObject({ text: 'ICI MAINTENANT', l2: true });
+  });
+
+  it('says what each French word is, for the hover card', async () => {
+    const l = await line('I think we missed the last train.');
+    const runs = hybridRuns(l, [
+      { tier: 1, start: 3, end: 4, lemmas: ['rater'], text: 'raté' },
+      { tier: 2, start: 4, end: 6, lemmas: ['dernier', 'train'], text: 'le dernier' },
+    ]);
+    const units = runs.flatMap((r) => (r.unit ? [r.unit] : []));
+    expect(units).toEqual([
+      { french: 'raté', english: 'missed', line: 'I think we missed the last train.', tier: 1, lemmas: ['rater'] },
+      { french: 'le dernier', english: 'the last', line: 'I think we missed the last train.', tier: 2, lemmas: ['dernier', 'train'] },
+    ]);
+  });
+
+  it('gives a full French sentence no hover target', async () => {
+    const runs = hybridRuns(await line('I think we missed the last train.'), [{ tier: 4, start: 0, end: 7, lemmas: [], text: 'Je crois que nous avons raté le dernier train.' }]);
+    expect(runs.some((r) => r.unit)).toBe(false);
   });
 
   it('shows a full sentence untinted, with its dash', async () => {
@@ -277,5 +293,24 @@ describe('known units', () => {
     const s = await play(30);
     s.drainStats();
     expect(s.drainStats().knownUnits).toBe(0);
+  });
+});
+
+describe('I know it', () => {
+  it('counts the words as known, saves, and leaves the plan alone', async () => {
+    const { s, saved } = await session(30, fullFor);
+    const before = s.knownWords();
+    const hourBefore = s.hourNow;
+    s.markKnown(['alpha', 'beta']);
+    expect(s.knownWords()).toBe(before + 2);
+    expect(saved.length).toBe(1);
+    expect(s.hourNow).toBe(hourBefore);
+  });
+
+  it('never lowers a word that is already further along', async () => {
+    const { s } = await session(30, fullFor);
+    s.markKnown(['alpha']);
+    s.markKnown(['alpha']);
+    expect(s.knownWords()).toBe(1);
   });
 });

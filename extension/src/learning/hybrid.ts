@@ -26,7 +26,13 @@ export function hybridRuns(line: Line, placed: Candidate[]): Run[] {
     if (!first || !last || first.start < at) continue;
     if (first.start > at) runs.push({ text: line.text.slice(at, first.start) });
     const english = line.text.slice(first.start, last.end);
-    runs.push({ text: matchCase(unit.text ?? english, english, first.start === 0), l2: true });
+    const french = matchCase(unit.text ?? english, english, first.start === 0);
+    runs.push({
+      text: french,
+      l2: true,
+      // What the hover card needs: the French, the English words it replaced, and the line for context.
+      unit: { french, english: line.words.slice(unit.start, unit.end).join(' '), line: line.text, tier: unit.tier as 1 | 2 | 3, lemmas: unit.lemmas },
+    });
     at = last.end;
   }
   if (at < line.text.length) runs.push({ text: line.text.slice(at) });

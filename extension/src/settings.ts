@@ -74,3 +74,5 @@ export const DELETE_MESSAGE = 'subtitle-learning:delete';
 export const PROGRESS_KEY = 'progress';
 /** A page sends the background script an action to apply to the progress record. */
 export const PROGRESS_MESSAGE = 'subtitle-learning:progress';
+/** The Netflix tab asks the background script for a word's meaning (the hover card). */
+export const LOOKUP_MESSAGE = 'subtitle-learning:lookup';
