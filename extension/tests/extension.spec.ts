@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { fakeWatchPage, type FakeOptions, LINE_LENGTH, LINE_SPACING, subtitleFile, TOP_LINE } from './fakeNetflix';
+import { closeInstallTab, fakeWatchPage, type FakeOptions, LINE_LENGTH, LINE_SPACING, subtitleFile, TOP_LINE } from './fakeNetflix';
 
 declare const chrome: { storage: { local: { set(items: object): Promise<void>; get(key: string): Promise<Record<string, any>> } } };
 
@@ -58,6 +58,7 @@ test.beforeEach(async () => {
     ],
   });
   worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
+  await closeInstallTab(context);
 
   apiHandler = noFrench;
   apiCalls = 0;
@@ -378,9 +379,16 @@ test('a jump applies to an open episode, and export saves the lines', async () =
   await expectCaption(page, /^en1 line/);
   await page.evaluate(() => window.postMessage({ type: 'subtitle-learning:dev', action: 'jump', hour: 500 }, location.origin));
   await expect.poll(async () => (await savedLearner())?.wordsParsed ?? 0).toBeGreaterThanOrEqual(500 * 8400);
-  const download = page.waitForEvent('download');
-  await page.evaluate(() => window.postMessage({ type: 'subtitle-learning:dev', action: 'export' }, location.origin));
-  expect((await download).suggestedFilename()).toBe('subtitle-lines-watch-1.json');
+  // Export does nothing until the episode's lines have been built, so ask again until the file arrives.
+  const download = page.waitForEvent('download', { timeout: 15_000 });
+  const ask = () => page.evaluate(() => window.postMessage({ type: 'subtitle-learning:dev', action: 'export' }, location.origin)).catch(() => undefined);
+  void ask();
+  const timer = setInterval(() => void ask(), 500);
+  try {
+    expect((await download).suggestedFilename()).toBe('subtitle-lines-watch-1.json');
+  } finally {
+    clearInterval(timer);
+  }
 });
 
 test('runs batches side by side, without repeating lines', async () => {

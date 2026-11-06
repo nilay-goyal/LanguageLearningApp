@@ -114,3 +114,14 @@ export function fakeWatchPage({ initialTrack, hasEnglish, ignoreChangesMs = 0, s
   })();
 </script></body></html>`;
 }
+
+/**
+ * The product build opens its onboarding tab when first installed. That is right for a user, but in a test it
+ * takes focus from the page under test, so the tests close it first.
+ */
+export async function closeInstallTab(context: import('@playwright/test').BrowserContext): Promise<void> {
+  const isInstallTab = (url: string) => url.endsWith('/onboarding.html');
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline && !context.pages().some((p) => isInstallTab(p.url()))) await new Promise((r) => setTimeout(r, 50));
+  for (const page of context.pages()) if (isInstallTab(page.url())) await page.close();
+}

@@ -65,3 +65,21 @@ describe('isAction', () => {
     expect(isAction({ type: 'interest', language: 'Spanish' })).toBe(false);
   });
 });
+
+describe('watch details', () => {
+  it('accepts a path and counts, and rejects anything odd', () => {
+    expect(isAction({ type: 'watch', secs: 30, path: '/watch/80192098', shown: 12, known: 3, knownWords: 40 })).toBe(true);
+    expect(isAction({ type: 'watch', secs: 30, path: 'https://evil.example/watch/1' })).toBe(false);
+    expect(isAction({ type: 'watch', secs: 30, path: '/watch/abc' })).toBe(false);
+    expect(isAction({ type: 'watch', secs: 30, shown: -1 })).toBe(false);
+    expect(isAction({ type: 'watch', secs: 30, shown: 1.5 })).toBe(false);
+    expect(isAction({ type: 'watch', secs: 30, knownWords: 1e9 })).toBe(false);
+  });
+
+  it('passes the details through to the record', () => {
+    const p = applyAction(newProgress(NOW), { type: 'watch', secs: 60, path: '/watch/5', shown: 10, known: 4, knownWords: 7 }, NOW).progress;
+    expect(p.lastWatch).toBe('/watch/5');
+    expect(p.knownByDay[Object.keys(p.knownByDay)[0]!]).toBe(7);
+    expect(Object.values(p.understoodByDay)[0]).toEqual({ shown: 10, known: 4 });
+  });
+});

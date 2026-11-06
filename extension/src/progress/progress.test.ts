@@ -9,6 +9,7 @@ import {
   completeWatering,
   currentQuests,
   isWilting,
+  knownNow,
   minutesToSave,
   minutesToday,
   newProgress,
@@ -19,8 +20,11 @@ import {
   setOnboarding,
   streakNow,
   tapItem,
+  understoodDelta,
+  understoodPct,
   unlockLabel,
   wiltingWords,
+  wordsThisWeek,
   WILT_DAYS,
 } from './progress';
 import type { Progress } from './types';
@@ -362,5 +366,63 @@ describe('onboarding and waitlist', () => {
     let p = registerInterest(newProgress(NOV6), 'es');
     p = registerInterest(registerInterest(p, 'de'), 'es');
     expect(p.waitlist).toEqual(['es', 'de']);
+  });
+});
+
+describe('words known and the understood estimate', () => {
+  const day = (n: number) => NOV6 + n * DAY;
+  const withKnown = (p: Progress, now: number, knownWords: number, shown = 0, known = 0) =>
+    addWatch(p, 60, now, { knownWords, shown, known });
+
+  it('counts words that became known in the last week', () => {
+    let p = newProgress(day(-20));
+    p = withKnown(p, day(-10), 100);
+    p = withKnown(p, day(-3), 130);
+    p = withKnown(p, day(0), 142);
+    expect(knownNow(p)).toBe(142);
+    expect(wordsThisWeek(p, day(0))).toBe(42);
+  });
+
+  it('counts everything as new for a learner under a week old, and never goes negative', () => {
+    let p = withKnown(newProgress(NOV6), NOV6, 18);
+    expect(wordsThisWeek(p, NOV6)).toBe(18);
+    p = { ...p, knownByDay: { [dayKey(NOV6 - 9 * DAY)]: 50, [dayKey(NOV6)]: 40 } };
+    expect(wordsThisWeek(p, NOV6)).toBe(0);
+  });
+
+  it('gives no estimate until enough French has been shown', () => {
+    const p = withKnown(newProgress(NOV6), NOV6, 5, 6, 3);
+    expect(understoodPct(p, NOV6)).toBeNull();
+  });
+
+  it('is the share of the French shown over seven days that was already known', () => {
+    let p = newProgress(day(-10));
+    p = withKnown(p, day(-1), 10, 50, 10);
+    p = withKnown(p, day(0), 12, 50, 30);
+    expect(understoodPct(p, day(0))).toBe(40);
+  });
+
+  it('compares with the week before, and says nothing if a week is missing', () => {
+    let p = newProgress(day(-20));
+    p = withKnown(p, day(-9), 20, 100, 20);
+    expect(understoodDelta(p, day(0))).toBeNull();
+    p = withKnown(p, day(0), 60, 100, 60);
+    expect(understoodPct(p, day(0), 1)).toBe(20);
+    expect(understoodDelta(p, day(0))).toBe(40);
+  });
+
+  it('never counts more known than shown', () => {
+    const p = withKnown(newProgress(NOV6), NOV6, 5, 20, 99);
+    expect(understoodPct(p, NOV6)).toBe(100);
+  });
+
+  it('keeps the total time, and the place to resume only from watching', () => {
+    let p = addWatch(newProgress(NOV6), 90, NOV6, { path: '/watch/123' });
+    expect(p.totalSecs).toBe(90);
+    expect(p.lastWatch).toBe('/watch/123');
+    p = addWatch(p, 30, NOV6);
+    expect(p.lastWatch).toBe('/watch/123');
+    const seen = newProgress(NOV6);
+    expect(completeWatering({ ...seen, saved: [] }, [], NOV6).totalSecs).toBe(0);
   });
 });

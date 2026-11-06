@@ -53,6 +53,14 @@ export interface Progress {
   streak: { count: number; lastDay: string | null };
   /** Seconds of activity per local day, kept for about two months. */
   secsByDay: Record<string, number>;
+  /** All seconds of French captions watched, ever. */
+  totalSecs: number;
+  /** Where they stopped last, like "/watch/123", for the Resume button. Kept on this device only. */
+  lastWatch: string | null;
+  /** How many words were known (shown 25 times) at the end of each day, kept for about two months. */
+  knownByDay: Record<string, number>;
+  /** French units shown each day, and how many of them were already known. */
+  understoodByDay: Record<string, { shown: number; known: number }>;
   saved: SavedWord[];
   quests: { day: string; items: Quest[] };
   challenge: Challenge;

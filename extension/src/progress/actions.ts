@@ -11,12 +11,13 @@ import {
   saveWord,
   setOnboarding,
   tapItem,
+  type WatchExtra,
   wordKey,
 } from './progress';
 import type { AccessoryId, Onboarding, Progress, QuestId } from './types';
 
 export type Action =
-  | { type: 'watch'; secs: number }
+  | ({ type: 'watch'; secs: number } & WatchExtra)
   | { type: 'save'; french: string; english: string }
   | { type: 'check'; correct: boolean }
   | { type: 'claimQuest'; id: QuestId }
@@ -41,8 +42,10 @@ export interface ActionResult {
 
 export function applyAction(p: Progress, action: Action, now: number): { progress: Progress; result: ActionResult } {
   switch (action.type) {
-    case 'watch':
-      return { progress: addWatch(p, action.secs, now), result: {} };
+    case 'watch': {
+      const { type: _type, secs, ...extra } = action;
+      return { progress: addWatch(p, secs, now, extra), result: {} };
+    }
     case 'save': {
       const saved = saveWord(p, action, now);
       return { progress: saved.progress, result: { added: saved.added } };
@@ -85,8 +88,14 @@ export function isAction(value: unknown): value is Action {
   const a = value as Record<string, unknown>;
   const text = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 200;
   switch (a.type) {
-    case 'watch':
-      return typeof a.secs === 'number' && Number.isFinite(a.secs) && a.secs > 0 && a.secs <= 3600;
+    case 'watch': {
+      const count = (v: unknown) => v === undefined || (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100_000);
+      return (
+        typeof a.secs === 'number' && Number.isFinite(a.secs) && a.secs > 0 && a.secs <= 3600 &&
+        (a.path === undefined || (typeof a.path === 'string' && /^\/watch\/\d{1,12}$/.test(a.path))) &&
+        count(a.shown) && count(a.known) && count(a.knownWords)
+      );
+    }
     case 'save':
       return text(a.french) && text(a.english);
     case 'check':

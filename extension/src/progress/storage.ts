@@ -6,7 +6,9 @@ import type { Progress } from './types';
 
 /** The saved record, with today's quests and this month's challenge brought up to date. Nothing is written. */
 export function normalise(stored: unknown, now = Date.now()): Progress {
-  const p = stored && typeof stored === 'object' && (stored as Progress).version === 1 ? (stored as Progress) : newProgress(now);
+  const fresh = newProgress(now);
+  // Anything added since a record was saved gets its starting value, so older records keep working.
+  const p = stored && typeof stored === 'object' && (stored as Progress).version === 1 ? ({ ...fresh, ...(stored as Progress) } as Progress) : fresh;
   return ensureCurrent(p, now);
 }
 

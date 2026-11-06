@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { WORDS_PER_HOUR } from '../../src/engine/constants';
 import { createState } from '../../src/engine/s6r';
 import { IS_TESTER } from '../../src/config';
+import { ProductPopup } from '../../src/popup/ProductPopup';
 import { deserializeState, serializeState } from '../../src/learning/session';
 import {
   DELETE_MESSAGE,
@@ -207,4 +208,7 @@ function Panel() {
   );
 }
 
-render(<Panel />, document.getElementById('app')!);
+// The study build keeps its panel. The development build keeps the developer panel unless asked for the
+// product popup with popup.html?app. Everything else gets the product popup.
+const showProduct = !IS_TESTER && (!import.meta.env.DEV || new URLSearchParams(location.search).has('app'));
+render(showProduct ? <ProductPopup /> : <Panel />, document.getElementById('app')!);

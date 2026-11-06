@@ -30,6 +30,10 @@ export function newProgress(now: number): Progress {
     gems: 0,
     streak: { count: 0, lastDay: null },
     secsByDay: {},
+    totalSecs: 0,
+    lastWatch: null,
+    knownByDay: {},
+    understoodByDay: {},
     saved: [],
     quests: { day: dayKey(now), items: freshQuests(DEFAULT_GOAL_MIN) },
     challenge: newChallenge(now, owned),
@@ -67,13 +71,24 @@ function withQuest(p: Progress, id: QuestId, change: (q: Quest) => Quest): Progr
   return { ...p, quests: { ...p.quests, items: p.quests.items.map((q) => (q.id === id ? change(q) : q)) } };
 }
 
-function pruneDays(secsByDay: Record<string, number>, today: string): Record<string, number> {
+function pruneDays<T>(byDay: Record<string, T>, today: string): Record<string, T> {
   const oldest = addDays(today, -KEEP_DAYS);
-  return Object.fromEntries(Object.entries(secsByDay).filter(([day]) => day >= oldest));
+  return Object.fromEntries(Object.entries(byDay).filter(([day]) => day >= oldest));
+}
+
+/** What the Netflix tab reports along with the seconds watched. */
+export interface WatchExtra {
+  /** Where they are, like "/watch/123". */
+  path?: string;
+  /** French units shown since the last report, and how many of them were already known. */
+  shown?: number;
+  known?: number;
+  /** How many words are known right now. */
+  knownWords?: number;
 }
 
 /** Time spent today counts toward the goal, the streak, the goal quest and XP. Watching also counts toward the challenge. */
-function addActive(p: Progress, secs: number, now: number, watching: boolean): Progress {
+function addActive(p: Progress, secs: number, now: number, watching: boolean, extra: WatchExtra = {}): Progress {
   if (!(secs > 0)) return p;
   let next = ensureCurrent(p, now);
   const day = dayKey(now);
@@ -89,12 +104,23 @@ function addActive(p: Progress, secs: number, now: number, watching: boolean): P
     secsByDay: pruneDays({ ...next.secsByDay, [day]: total }, day),
     challenge: watching ? { ...next.challenge, secs: next.challenge.secs + secs } : next.challenge,
   };
+  if (watching) {
+    const seen = next.understoodByDay[day] ?? { shown: 0, known: 0 };
+    const shown = Math.max(0, Math.floor(extra.shown ?? 0));
+    next = {
+      ...next,
+      totalSecs: next.totalSecs + secs,
+      lastWatch: extra.path ?? next.lastWatch,
+      understoodByDay: pruneDays({ ...next.understoodByDay, [day]: { shown: seen.shown + shown, known: seen.known + Math.min(shown, Math.max(0, Math.floor(extra.known ?? 0))) } }, day),
+      knownByDay: extra.knownWords === undefined ? next.knownByDay : pruneDays({ ...next.knownByDay, [day]: Math.max(0, Math.floor(extra.knownWords)) }, day),
+    };
+  }
   next = withQuest(next, 'goal', (q) => ({ ...q, progress: Math.min(q.target, total / 60) }));
   return syncUnlocks(next, levelInfo(next.xp).level);
 }
 
 /** Seconds of French captions watched. Called every half minute or so from the Netflix page. */
-export const addWatch = (p: Progress, secs: number, now: number): Progress => addActive(p, secs, now, true);
+export const addWatch = (p: Progress, secs: number, now: number, extra?: WatchExtra): Progress => addActive(p, secs, now, true, extra);
 
 // ---- Reading the record ----
 
@@ -111,6 +137,47 @@ export function streakNow(p: Progress, now: number): number {
 export function minutesToSave(p: Progress, now: number): number {
   const left = goalMinutes(p) * 60 - secsToday(p, now);
   return left <= 0 ? 0 : Math.ceil(left / 60);
+}
+
+/** Words known now: the most recent end-of-day count the Netflix tab reported. */
+export function knownNow(p: Progress): number {
+  const days = Object.keys(p.knownByDay).sort();
+  return days.length === 0 ? 0 : p.knownByDay[days[days.length - 1]!]!;
+}
+
+/** Words that became known in the last seven days: today's count less the latest count from a week ago or more. */
+export function wordsThisWeek(p: Progress, now: number): number {
+  const weekAgo = addDays(dayKey(now), -7);
+  const before = Object.keys(p.knownByDay).filter((d) => d <= weekAgo).sort();
+  const base = before.length === 0 ? 0 : p.knownByDay[before[before.length - 1]!]!;
+  return Math.max(0, knownNow(p) - base);
+}
+
+const MIN_SHOWN_FOR_ESTIMATE = 10;
+
+/**
+ * An estimate: of the French shown over a seven-day stretch, the share that was already known. Null until
+ * enough has been shown to say anything. `weeksAgo` 0 is the last seven days, 1 the seven before that.
+ */
+export function understoodPct(p: Progress, now: number, weeksAgo = 0): number | null {
+  const today = dayKey(now);
+  let shown = 0;
+  let known = 0;
+  for (let i = weeksAgo * 7; i < weeksAgo * 7 + 7; i++) {
+    const day = p.understoodByDay[addDays(today, -i)];
+    if (day) {
+      shown += day.shown;
+      known += day.known;
+    }
+  }
+  return shown < MIN_SHOWN_FOR_ESTIMATE ? null : Math.round((known / shown) * 100);
+}
+
+/** How the estimate moved since the week before, or null if either week is missing. */
+export function understoodDelta(p: Progress, now: number): number | null {
+  const now0 = understoodPct(p, now, 0);
+  const before = understoodPct(p, now, 1);
+  return now0 === null || before === null ? null : now0 - before;
 }
 
 export const questsLeft = (p: Progress): number => p.quests.items.filter((q) => q.progress < q.target).length;
