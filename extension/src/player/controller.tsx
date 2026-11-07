@@ -13,8 +13,8 @@ import {
   type CommandMessage,
   TRACK_STATUS_MESSAGE,
   type TrackStatusMessage,
-  TTML_MESSAGE,
-  type TtmlMessage,
+  SUBTITLE_MESSAGE,
+  type SubtitleMessage,
 } from '../messages';
 import { Caption, CAPTION_CSS, type CaptionProps, type CaptionStyle, DEFAULT_CAPTION_STYLE, unitKey } from '../overlay/Caption';
 import type { FeedbackStage } from '../overlay/FeedbackCard';
@@ -47,11 +47,9 @@ import {
 } from '../settings';
 import type { ExposureStore } from '../study/exposure';
 import { CueStore, isEpisodeLength } from '../subtitles/cueStore';
-import { type Cue, parseTtml, type Run, type RunUnit, ttmlLanguage } from '../subtitles/ttml';
-
-const NATIVE_SELECTOR = '.player-timedtext';
-const NATIVE_TEXT_SELECTOR = '.player-timedtext-text-container';
-const HIDE_NATIVE_CSS = `${NATIVE_SELECTOR} { opacity: 0 !important; }`;
+import type { PlatformAdapter } from '../platforms/types';
+import { parseSubtitle } from '../subtitles/parse';
+import type { Cue, Run, RunUnit } from '../subtitles/ttml';
 
 /** How often slower things are re-measured: the video box and Netflix's caption. */
 const MEASURE_MS = 250;
@@ -107,7 +105,9 @@ export class CaptionController {
   private restarts = 0;
   /** The title has no English track, so Netflix is left entirely alone. */
   private passthrough = false;
-  private episode = location.pathname;
+  private episode: string;
+  /** Whether the page was a watch page at the last check. */
+  private onWatchPage: boolean;
 
   private frameId = 0;
   private measureTimer: ReturnType<typeof setInterval> | undefined;
@@ -180,8 +180,10 @@ export class CaptionController {
   private host = document.createElement('div');
   private mount = document.createElement('div');
 
-  constructor() {
-    this.hideStyle.textContent = HIDE_NATIVE_CSS;
+  constructor(private adapter: PlatformAdapter) {
+    this.episode = adapter.pageKey();
+    this.onWatchPage = adapter.isWatchPage();
+    this.hideStyle.textContent = `${adapter.native.root} { opacity: 0 !important; }`;
     this.host.id = 'subtitle-learning-root';
     const shadow = this.host.attachShadow({ mode: 'open' });
     const css = document.createElement('style');
@@ -285,7 +287,7 @@ export class CaptionController {
     if (whole < 1) return;
     this.playSecs -= whole;
     const stats = session.drainStats();
-    const path = location.pathname.match(/^\/watch\/\d{1,12}/)?.[0];
+    const path = this.adapter.resumePath() ?? undefined;
     void sendAction({
       type: 'watch',
       secs: Math.min(whole, 3600),
@@ -340,7 +342,7 @@ export class CaptionController {
   private onReport(): void {
     const video = this.watchedVideo;
     const session = this.session;
-    const videoId = location.pathname.match(/^\/watch\/(\d+)/)?.[1];
+    const videoId = this.adapter.episodeId();
     if (!IS_TESTER || this.needsSetup || !video || !session || !videoId) return;
     const reports: ReportRequest[] = [];
     for (const cue of this.store.activeAt(video.currentTime)) reports.push(...session.report(cue, videoId));
@@ -788,7 +790,7 @@ export class CaptionController {
    */
   private recoverTrack(): void {
     if (this.store.totalChunks > 0 || !this.watchedVideo) return;
-    if (!location.pathname.startsWith('/watch') || this.recoveries >= MAX_RECOVERIES) return;
+    if (!this.adapter.isWatchPage() || this.recoveries >= MAX_RECOVERIES) return;
     const now = performance.now();
     if (now - this.lastRecovery < RECOVER_EVERY_MS) return;
     this.lastRecovery = now;
@@ -798,9 +800,11 @@ export class CaptionController {
   }
 
   private checkEpisode(): void {
-    if (location.pathname === this.episode) return;
-    const wasWatching = this.episode.startsWith('/watch');
-    this.episode = location.pathname;
+    const key = this.adapter.pageKey();
+    if (key === this.episode) return;
+    const wasWatching = this.onWatchPage;
+    this.episode = key;
+    this.onWatchPage = this.adapter.isWatchPage();
     // Coming from the browse page, a file already fetched for this title stays.
     if (wasWatching) this.store.nextEpisode();
     this.passthrough = false;
@@ -810,10 +814,10 @@ export class CaptionController {
     this.beginTrackRecovery();
     this.lastLayout = null;
     log('episode changed');
-    if (this.running && location.pathname.startsWith('/watch')) this.command('ensure-english');
+    if (this.running && this.onWatchPage) this.command('ensure-english');
   }
 
-  private onMessage(event: MessageEvent<TtmlMessage | TrackStatusMessage>): void {
+  private onMessage(event: MessageEvent<SubtitleMessage | TrackStatusMessage>): void {
     if (event.source !== window) return;
     const data = event.data;
     try {
@@ -835,14 +839,13 @@ export class CaptionController {
         this.passthrough = data.status === 'no-english' && this.store.totalChunks === 0;
         return;
       }
-      if (data?.type !== TTML_MESSAGE) return;
+      if (data?.type !== SUBTITLE_MESSAGE) return;
       this.checkEpisode();
-      const language = ttmlLanguage(data.xml);
+      const { cues, language } = parseSubtitle(data.format, data.body);
       if (language && !language.startsWith('en')) return;
-      const cues = parseTtml(data.xml);
       // Away from the player, keep only episode files (Netflix can fetch one just
       // before the URL changes), which skips the short trailers on the browse page.
-      if (!location.pathname.startsWith('/watch') && !isEpisodeLength(cues)) return;
+      if (!this.adapter.isWatchPage() && !isEpisodeLength(cues)) return;
       if (this.store.addChunk(cues)) {
         this.passthrough = false;
         log(`file ${this.store.totalChunks}: ${cues.length} cues, ${cues[0]?.begin.toFixed(2)}–${cues.at(-1)?.end.toFixed(2)} s, video at ${data.currentTime?.toFixed(2)} s`);
@@ -854,7 +857,7 @@ export class CaptionController {
 
   /** Watches only Netflix's caption element, re-finding it if Netflix replaces it. */
   private watchNative(): void {
-    const el = document.querySelector<HTMLElement>(NATIVE_SELECTOR);
+    const el = document.querySelector<HTMLElement>(this.adapter.native.root);
     if (el === this.watchedNative) return;
     this.nativeObserver?.disconnect();
     this.watchedNative = el;
@@ -886,7 +889,7 @@ export class CaptionController {
 
   /** Copies type and placement from Netflix's caption while it has one on screen. */
   private sampleNativeStyle(): void {
-    const container = this.watchedNative?.querySelector<HTMLElement>(NATIVE_TEXT_SELECTOR);
+    const container = this.watchedNative?.querySelector<HTMLElement>(this.adapter.native.text);
     const { box } = this;
     if (!container || !this.nativeText || box.height === 0) {
       this.nativePlacement = null;
@@ -906,7 +909,7 @@ export class CaptionController {
       this.bottomOffset = offset;
     }
 
-    const textEl = container.querySelector<HTMLElement>('span span') ?? container;
+    const textEl = container.querySelector<HTMLElement>(this.adapter.native.style) ?? container;
     const computed = getComputedStyle(textEl);
     const fontPx = parseFloat(computed.fontSize);
     if (fontPx > 0) {
@@ -936,7 +939,7 @@ export class CaptionController {
   /** The slower work: runs a few times a second rather than every frame. */
   private measure(): void {
     this.checkEpisode();
-    this.watchVideo(document.querySelector('video'));
+    this.watchVideo(this.adapter.video());
     if (this.watchedVideo) {
       const r = this.watchedVideo.getBoundingClientRect();
       this.box = { left: r.left, top: r.top, width: r.width, height: r.height };
@@ -951,7 +954,7 @@ export class CaptionController {
   private syncSession(): void {
     const session = this.session;
     const video = this.watchedVideo;
-    const videoId = location.pathname.match(/^\/watch\/(\d+)/)?.[1];
+    const videoId = this.adapter.episodeId();
     if (!session || !video || !videoId) return;
     session.setEpisode(videoId);
     if (videoId !== this.episodeId) this.resetEpisode(videoId);
@@ -964,7 +967,7 @@ export class CaptionController {
         if (build === this.layoutBuild) session.setLines(lines, video.currentTime);
       });
     }
-    const counting = !video.paused && !video.seeking && document.visibilityState === 'visible';
+    const counting = !video.paused && !video.seeking && document.visibilityState === 'visible' && !this.adapter.adPlaying();
     session.tick(video.currentTime, counting);
 
     const now = performance.now();
@@ -1013,7 +1016,7 @@ export class CaptionController {
     if (import.meta.env.DEV && document.documentElement.dataset.subtitleLearningFail) throw new Error('forced failure');
     if (this.watchedVideo === null) this.measure();
     const video = this.watchedVideo;
-    if (!video?.isConnected || !location.pathname.startsWith('/watch') || this.passthrough) {
+    if (!video?.isConnected || !this.adapter.isWatchPage() || this.passthrough || this.adapter.adPlaying()) {
       this.watchVideo(null);
       this.host.remove();
       this.hideStyle.remove();

@@ -528,9 +528,20 @@ const withLookup = (lookup: { status: number; body: unknown } = { status: 200, b
 
 /** Waits for a French word on screen, slows the video right down, and moves the pointer onto the word. */
 async function hoverAFrenchWord(page: Page) {
+  // Slow the video in the very frame a French word appears, so the word is still there to point at.
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        const video = document.querySelector("video")!;
+        (function look() {
+          if (document.getElementById("subtitle-learning-root")?.shadowRoot?.querySelector("[data-testid=french-word]")) {
+            video.playbackRate = 0.1;
+            done();
+          } else requestAnimationFrame(look);
+        })();
+      }),
+  );
   const word = page.locator('[data-testid="french-word"]').first();
-  await expect(word).toBeVisible({ timeout: 40_000 });
-  await page.evaluate(() => { document.querySelector('video')!.playbackRate = 0.25; });
   await word.hover();
   return word;
 }

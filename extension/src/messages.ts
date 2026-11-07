@@ -1,11 +1,15 @@
 // Messages between the page-context hook and the extension's content script.
+import type { SubtitleFormat } from './subtitles/parse';
 
-/** Page to content script: a TTML subtitle document was downloaded. */
-export const TTML_MESSAGE = 'subtitle-learning:ttml';
+/** Page to content script: a subtitle file was downloaded, in the format the service uses. */
+export const SUBTITLE_MESSAGE = 'subtitle-learning:subtitle';
 
-export interface TtmlMessage {
-  type: typeof TTML_MESSAGE;
-  xml: string;
+export interface SubtitleMessage {
+  type: typeof SUBTITLE_MESSAGE;
+  format: SubtitleFormat;
+  /** The whole file as text. */
+  body: string;
+  /** Where the video was when it arrived, to help place short files. */
   currentTime: number | null;
 }
 
