@@ -248,7 +248,7 @@ test('shows the version on the development label', async () => {
   const page = await openWatch();
   await expectCaption(page, /^en1 line/);
   const label = await page.evaluate(() => document.getElementById('subtitle-learning-root')!.shadowRoot!.querySelector<HTMLElement>('[data-testid="debug-label"]')!.innerText);
-  expect(label).toMatch(/^v0\.4\.0 \d\d-\d\d \d\d:\d\d · timeline · 1\/1 files/);
+  expect(label).toMatch(/^v0\.5\.0 \d\d-\d\d \d\d:\d\d · timeline · 1\/1 files/);
 });
 
 /** Starts a learner at a stage where switches are frequent, and speeds up the video. */
@@ -366,7 +366,7 @@ test('Hold E shows the English under the French', async () => {
 test('the panel keeps the hour, even with no Netflix tab open', async () => {
   const id = new URL(worker.url()).host;
   const panel = await context.newPage();
-  await panel.goto(`chrome-extension://${id}/popup.html`);
+  await panel.goto(`chrome-extension://${id}/popup.html?dev`);
   await panel.getByRole('button', { name: '175 h' }).click();
   await expect(panel.getByTestId('hour')).toContainText('175.0');
   await panel.reload();
@@ -799,4 +799,50 @@ test('the hover card has no accessibility violations', async () => {
   // It really looked at the card: plenty of rules passed on it.
   expect(results.passes.length).toBeGreaterThan(5);
   expect(results.violations.map((v) => ({ id: v.id, html: v.nodes[0]?.html.slice(0, 100) }))).toEqual([]);
+});
+
+// ---- Seeing it all in the extension itself (development build) ----
+
+test('the toolbar popup is the product popup, and the developer panel is at popup.html?dev', async () => {
+  const id = new URL(worker.url()).host;
+  const toolbar = await context.newPage();
+  await toolbar.goto(`chrome-extension://${id}/popup.html`);
+  await expect(toolbar.getByTestId('tab-home-card')).toBeVisible();
+  await expect(toolbar.getByTestId('hour')).toHaveCount(0);
+
+  const dev = await context.newPage();
+  await dev.goto(`chrome-extension://${id}/popup.html?dev`);
+  await expect(dev.getByTestId('hour')).toBeVisible();
+  await expect(dev.getByTestId('tab-home-card')).toHaveCount(0);
+});
+
+test('right-click, Options opens the developer panel', async () => {
+  const id = new URL(worker.url()).host;
+  const options = await context.newPage();
+  await options.goto(`chrome-extension://${id}/options.html`);
+  await expect.poll(() => options.url()).toContain('popup.html?dev');
+  await expect(options.getByTestId('hour')).toBeVisible();
+});
+
+test('the developer panel can fill the popup with a learner like the design, and clear it again', async () => {
+  const id = new URL(worker.url()).host;
+  const dev = await context.newPage();
+  await dev.goto(`chrome-extension://${id}/popup.html?dev`);
+  await dev.getByTestId('demo-progress').click();
+  await expect(dev.getByTestId('demo-note')).toContainText('Demo progress loaded');
+
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${id}/popup.html`);
+  await expect(popup.getByTestId('streak')).toHaveText('12 day');
+  await expect(popup.getByTestId('minutes')).toHaveText('14/20');
+  await popup.getByTestId('tab-words').click();
+  await expect(popup.getByTestId('words-known')).toHaveText('342');
+  await popup.getByTestId('tab-quests').click();
+  await expect(popup.getByTestId('quests-heading')).toContainText('2 quests left today');
+
+  await dev.getByTestId('clear-progress').click();
+  await expect(dev.getByTestId('demo-note')).toContainText('Progress cleared');
+  await popup.reload();
+  await expect(popup.getByText('Today starts a')).toBeVisible();
+  expect((await worker.evaluate(() => chrome.storage.local.get('progress'))).progress).toBeUndefined();
 });

@@ -11,11 +11,13 @@ export default defineConfig({
   srcDir: '.',
   outDir: cliMode === 'tester-test' ? '.output-test' : '.output',
   hooks: {
-    // The UI gallery is for development only, so it is left out of every other build.
+    // The UI gallery and the developer panel link are for development only, so every other build leaves them out.
     'entrypoints:found': (wxt, infos) => {
       if (wxt.config.mode === 'development') return;
-      const at = infos.findIndex((entry) => entry.name === 'gallery');
-      if (at >= 0) infos.splice(at, 1);
+      for (const name of ['gallery', 'options']) {
+        const at = infos.findIndex((entry) => entry.name === name);
+        if (at >= 0) infos.splice(at, 1);
+      }
     },
   },
   vite: () => ({

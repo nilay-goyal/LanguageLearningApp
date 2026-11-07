@@ -240,7 +240,7 @@ test('watching: usage events, Hold E, a struggle signal, and R hides and reports
   const ticks = events.filter((e: any) => e.kind === 'tick');
   expect(ticks.reduce((sum: number, t: any) => sum + t.secs, 0)).toBeGreaterThanOrEqual(1);
   expect(ticks.reduce((sum: number, t: any) => sum + t.lines, 0)).toBeGreaterThan(0);
-  expect(ticks[0]).toMatchObject({ pace: expect.any(String), build: '0.4.0' });
+  expect(ticks[0]).toMatchObject({ pace: expect.any(String), build: '0.5.0' });
   expect(events.find((e: any) => e.kind === 'struggle')).toMatchObject({ type: 'pause' });
   const reveal = events.find((e: any) => e.kind === 'reveal');
   expect(reveal.ms).toBeGreaterThanOrEqual(200);

@@ -5,6 +5,7 @@ import { WORDS_PER_HOUR } from '../../src/engine/constants';
 import { createState } from '../../src/engine/s6r';
 import { IS_TESTER } from '../../src/config';
 import { ProductPopup } from '../../src/popup/ProductPopup';
+import { demoProgress } from '../../src/progress/demo';
 import { deserializeState, serializeState } from '../../src/learning/session';
 import {
   DELETE_MESSAGE,
@@ -19,6 +20,7 @@ import {
   LAST_ERROR_KEY,
   LEARNER_KEY,
   PACE_KEY,
+  PROGRESS_KEY,
   RELAX_TICKS_KEY,
   SETUP_KEY,
   STATUS_MESSAGE,
@@ -162,6 +164,15 @@ function Panel() {
     void browser.storage.local.set({ [PACE_KEY]: value });
     setPace(value);
   };
+  const [demoNote, setDemoNote] = useState('');
+  const loadDemo = async () => {
+    await browser.storage.local.set({ [PROGRESS_KEY]: demoProgress(Date.now()) });
+    setDemoNote('Demo progress loaded. Click the toolbar icon to see it.');
+  };
+  const clearProgress = async () => {
+    await browser.storage.local.remove(PROGRESS_KEY);
+    setDemoNote('Progress cleared. The popup starts fresh.');
+  };
   const exportLines = async () => {
     const tab = await activeTab();
     const count = tab?.id === undefined ? null : await browser.tabs.sendMessage(tab.id, { type: EXPORT_LINES_MESSAGE }).catch(() => null);
@@ -199,6 +210,12 @@ function Panel() {
             <button onClick={() => void jump(0, true)}>Reset progress</button>
             <button onClick={() => void exportLines()}>Export lines</button>
           </div>
+          <div class="row">
+            <button data-testid="demo-progress" onClick={() => void loadDemo()}>Demo progress</button>
+            <button data-testid="clear-progress" onClick={() => void clearProgress()}>Clear progress</button>
+            <button onClick={() => void browser.tabs.create({ url: browser.runtime.getURL('/onboarding.html') })}>Onboarding</button>
+          </div>
+          {demoNote && <small data-testid="demo-note">{demoNote}</small>}
           {exported && <small data-testid="exported">{exported}</small>}
           {lastError && <small>Last problem: {lastError}</small>}
           <small>French is shown in a warm tint. Hold E on Netflix, with French on screen, to see the English under it.</small>
@@ -208,7 +225,7 @@ function Panel() {
   );
 }
 
-// The study build keeps its panel. The development build keeps the developer panel unless asked for the
-// product popup with popup.html?app. Everything else gets the product popup.
-const showProduct = !IS_TESTER && (!import.meta.env.DEV || new URLSearchParams(location.search).has('app'));
+// The study build keeps its panel. Everything else gets the product popup, except that the development
+// build also has the developer panel at popup.html?dev (right-click the icon, then Options).
+const showProduct = !IS_TESTER && !(import.meta.env.DEV && new URLSearchParams(location.search).has('dev'));
 render(showProduct ? <ProductPopup /> : <Panel />, document.getElementById('app')!);
