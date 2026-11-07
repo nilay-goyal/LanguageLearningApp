@@ -1,11 +1,11 @@
 // "This French is wrong": reports from testers, and hiding units that get reported.
 
 import { z } from 'zod';
-import type { LineResult } from '../../shared/protocol';
+import { LANGUAGES, type Language, type LineResult } from '../../shared/protocol';
 import type { Tester } from './auth';
 
 const ReportSchema = z.object({
-  lang: z.literal('fr'),
+  lang: z.enum(LANGUAGES),
   video: z.string().min(1).max(40),
   hash: z.string().min(8).max(128),
   start: z.number().int().min(0).max(200),
@@ -23,10 +23,12 @@ const DAY_MS = 24 * 3600 * 1000;
 
 export type ReportResult = { ok: true; suppressed: boolean } | { ok: false; status: 400 | 429 };
 
-export async function storeReport(db: D1Database, tester: Tester, input: unknown, version: number, now = Date.now()): Promise<ReportResult> {
+export async function storeReport(db: D1Database, tester: Tester, input: unknown, version: number | ((lang: Language) => number), now = Date.now()): Promise<ReportResult> {
   const parsed = ReportSchema.safeParse(input);
   if (!parsed.success) return { ok: false, status: 400 };
   const r = parsed.data;
+  // The prompt version depends on the language the report is about.
+  const promptVersion = typeof version === 'function' ? version(r.lang) : version;
 
   const today = await db
     .prepare('SELECT COUNT(*) AS n FROM reports WHERE tester = ? AND at > ?')
@@ -36,7 +38,7 @@ export async function storeReport(db: D1Database, tester: Tester, input: unknown
 
   await db
     .prepare('INSERT INTO reports (tester, at, lang, video, hash, unit_start, unit_end, tier, french, english, hour, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    .bind(tester.id, now, r.lang, r.video, r.hash, r.start, r.end, r.tier, r.french, r.english, r.hour, version)
+    .bind(tester.id, now, r.lang, r.video, r.hash, r.start, r.end, r.tier, r.french, r.english, r.hour, promptVersion)
     .run();
 
   const testers = await db
@@ -47,7 +49,7 @@ export async function storeReport(db: D1Database, tester: Tester, input: unknown
   if (suppressed) {
     await db
       .prepare('INSERT OR IGNORE INTO suppressed (version, lang, video, hash, unit_start, unit_end) VALUES (?, ?, ?, ?, ?, ?)')
-      .bind(version, r.lang, r.video, r.hash, r.start, r.end)
+      .bind(promptVersion, r.lang, r.video, r.hash, r.start, r.end)
       .run();
   }
   return { ok: true, suppressed };

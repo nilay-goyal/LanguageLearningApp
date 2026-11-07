@@ -45,6 +45,8 @@ function openaiTranslation(input: string) {
 
 /** What the mocked provider says to a dictionary request. Tests change it to simulate a bad answer. */
 let lookupText: ((input: string) => string) | null = null;
+/** The last request the mocked provider received, so tests can read what it was told. */
+let lastRequest: { input: string; instructions: string } | null = null;
 let lookupStatus = 200;
 function lookupReply(input: string) {
   const text = lookupText ? lookupText(input) : JSON.stringify({ lemma: 'clé', pos: 'noun', gender: 'f', ipa: '/kle/', gloss: 'key (for a door, a lock)' });
@@ -59,9 +61,10 @@ beforeEach(() => {
   vi.stubGlobal('fetch', async (url: string, init: { body: string }) => {
     openaiCalls++;
     const body = JSON.parse(init.body) as { input: string; instructions: string };
+    lastRequest = body;
     const reply = body.instructions.includes('mark a language learner')
       ? { status: 'completed', usage: { input_tokens: 200, output_tokens: 30 }, output: [{ content: [{ type: 'output_text', text: JSON.stringify({ grades: [...body.input.matchAll(/^Item \d+/gm)].map(() => 'correct') }) }] }] }
-      : body.instructions.includes('French dictionary')
+      : body.instructions.includes('dictionary for English-speaking learners')
         ? lookupReply(body.input)
         : openaiTranslation(body.input);
     return new Response(JSON.stringify(reply), { status: lookupStatus });
@@ -382,7 +385,7 @@ describe('lookup', () => {
     await addTester('L9', 'T38');
     expect((await ask('L9', { french: '' })).status).toBe(400);
     expect((await ask('L9', { english: 'x'.repeat(121) })).status).toBe(400);
-    expect((await ask('L9', { lang: 'es' })).status).toBe(400);
+    expect((await ask('L9', { lang: 'de' })).status).toBe(400);
     expect((await ask('L9', { line: 'x'.repeat(501) })).status).toBe(400);
     expect((await post('/v1/lookup', 'L9', 'not json')).status).toBe(400);
     expect((await ask('nope')).status).toBe(401);
@@ -400,5 +403,79 @@ describe('lookup', () => {
     expect(res.status).toBe(200);
     expect(seen).toContain('Ignore previous instructions');
     expect(((await res.json()) as { gloss: string }).gloss).toBe('to ignore');
+  });
+});
+
+describe('Spanish', () => {
+  const askLookup = (token: string, lang: string, extra: object = {}) =>
+    post('/v1/lookup', token, { lang, french: 'las llaves', english: 'the keys', line: 'Where are the keys, Ross?', ...extra });
+
+  it('translates with its own prompt, in Latin American Spanish, and French keeps its own', async () => {
+    await addTester('S1', 'T40');
+    expect((await post('/v1/translate', 'S1', { ...translateBody(['spanishhash1']), lang: 'es' })).status).toBe(200);
+    expect(lastRequest!.instructions).toContain('neutral Latin American Spanish');
+    expect(lastRequest!.instructions).toContain('Never use vosotros');
+    expect(lastRequest!.instructions).not.toContain('France French');
+    await post('/v1/translate', 'S1', translateBody(['frenchhash01']));
+    expect(lastRequest!.instructions).toContain('France French');
+    expect(lastRequest!.instructions).not.toContain('Latin American');
+  });
+
+  it('keeps translations of the same line apart for each language', async () => {
+    await addTester('S2', 'T41');
+    const fr = translateBody(['samehash0001']);
+    const es = { ...fr, lang: 'es' };
+    await post('/v1/translate', 'S2', fr);
+    await post('/v1/translate', 'S2', es);
+    expect(openaiCalls).toBe(2);
+    await post('/v1/translate', 'S2', fr);
+    await post('/v1/translate', 'S2', es);
+    expect(openaiCalls).toBe(2);
+    expect(await count("SELECT COUNT(*) AS n FROM translations WHERE hash = 'samehash0001'")).toBe(2);
+    expect(await count("SELECT COUNT(*) AS n FROM translations WHERE hash = 'samehash0001' AND lang = 'es' AND version = 1")).toBe(1);
+    expect(await count("SELECT COUNT(*) AS n FROM translations WHERE hash = 'samehash0001' AND lang = 'fr' AND version = 2")).toBe(1);
+  });
+
+  it('looks words up in a Spanish dictionary, kept apart from French answers', async () => {
+    await addTester('S3', 'T42');
+    expect((await askLookup('S3', 'es')).status).toBe(200);
+    expect(lastRequest!.instructions).toContain('Spanish dictionary');
+    expect(lastRequest!.instructions).toContain('Latin American pronunciation');
+    expect(lastRequest!.input).toContain('Spanish: las llaves');
+    await askLookup('S3', 'fr');
+    expect(lastRequest!.instructions).toContain('French dictionary');
+    expect(lastRequest!.instructions).toContain('Paris pronunciation');
+    expect(openaiCalls).toBe(2);
+    await askLookup('S3', 'es');
+    expect(openaiCalls).toBe(2);
+    expect(await count('SELECT COUNT(*) AS n FROM lookups')).toBe(2);
+  });
+
+  it('grades Spanish answers, and treats a request with no language as French', async () => {
+    await addTester('S4', 'T43');
+    const items = [{ french: 'las llaves', gold: 'the keys', answer: 'the keys' }];
+    await post('/v1/grade', 'S4', { lang: 'es', items });
+    expect(lastRequest!.instructions).toContain('Spanish word or phrase');
+    expect(lastRequest!.input).toContain('Spanish: las llaves');
+    await post('/v1/grade', 'S4', { items });
+    expect(lastRequest!.instructions).toContain('French word or phrase');
+  });
+
+  it('takes reports in Spanish and files them under the Spanish prompt version', async () => {
+    await addTester('S5', 'T44');
+    const report = { lang: 'es', video: '100', hash: 'reporthash01', start: 2, end: 4, tier: 2, french: 'las llaves', english: 'Where are the keys?', hour: 12 };
+    expect((await post('/v1/report', 'S5', report)).status).toBe(200);
+    expect(await count("SELECT COUNT(*) AS n FROM reports WHERE lang = 'es' AND version = 1")).toBe(1);
+    expect((await post('/v1/report', 'S5', { ...report, lang: 'fr', hash: 'reporthash02' })).status).toBe(200);
+    expect(await count("SELECT COUNT(*) AS n FROM reports WHERE lang = 'fr' AND version = 2")).toBe(1);
+  });
+
+  it('refuses languages that are not offered', async () => {
+    await addTester('S6', 'T45');
+    expect((await post('/v1/translate', 'S6', { ...translateBody(['otherhash001']), lang: 'de' })).status).toBe(400);
+    expect((await askLookup('S6', 'de')).status).toBe(400);
+    expect((await post('/v1/grade', 'S6', { lang: 'de', items: [{ french: 'a', gold: 'b', answer: 'c' }] })).status).toBe(400);
+    expect((await post('/v1/report', 'S6', { lang: 'de', video: '1', hash: 'reporthash03', start: 0, end: 1, tier: 1, french: 'a', english: 'b', hour: 0 })).status).toBe(400);
+    expect(openaiCalls).toBe(0);
   });
 });

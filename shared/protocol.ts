@@ -1,6 +1,10 @@
 // The messages between the extension and the translation API.
 
-export type Language = 'fr';
+export type Language = 'fr' | 'es';
+
+/** The languages that can be learned, and what each is called in English. */
+export const LANGUAGES = ['fr', 'es'] as const satisfies readonly Language[];
+export const LANGUAGE_NAMES: Record<Language, string> = { fr: 'French', es: 'Spanish' };
 
 export interface RequestLine {
   /** Hash of the normalised English line. */
@@ -148,6 +152,8 @@ export interface ReportRequest {
 }
 
 export interface GradeRequest {
+  /** The language being learned. Missing means French. */
+  lang?: Language;
   items: { french: string; gold: string; answer: string }[];
 }
 

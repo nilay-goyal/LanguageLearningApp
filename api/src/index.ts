@@ -5,13 +5,13 @@
 
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
-import type { LineResult, MeResponse, OverBudgetResponse, TranslateResponse } from '../../shared/protocol';
+import { LANGUAGES, type LineResult, type MeResponse, type OverBudgetResponse, type TranslateResponse } from '../../shared/protocol';
 import { authenticate, type Tester } from './auth';
 import { storeEvents } from './events';
 import { GradeRequestSchema, gradeAnswers } from './grade';
 import { LOOKUP_VERSION, lookUp, lookupKey, LookupRequestSchema } from './lookup';
 import { OpenAIError, translateBatchOpenAI } from './openai';
-import { PROMPT_VERSION } from './prompt';
+import { promptVersion } from './prompt';
 import { privacyHtml } from './privacy';
 import { applySuppression, storeReport } from './reports';
 import { type ModelId, translateBatch } from './translate';
@@ -36,7 +36,7 @@ const DEFAULT_DAILY_BUDGET = 5;
 
 const TranslateSchema = z.object({
   videoId: z.string().min(1).max(40),
-  lang: z.literal('fr'),
+  lang: z.enum(LANGUAGES),
   lines: z
     .array(
       z.object({
@@ -97,7 +97,7 @@ async function translate(request: Request, env: Env, tester: Tester): Promise<Re
   const stored = await env.DB.prepare(
     `SELECT hash, result FROM translations WHERE version = ? AND lang = ? AND video = ? AND hash IN (${hashes.map(() => '?').join(',')})`,
   )
-    .bind(PROMPT_VERSION, body.lang, body.videoId, ...hashes)
+    .bind(promptVersion(body.lang), body.lang, body.videoId, ...hashes)
     .all<{ hash: string; result: string }>();
   const results: Record<string, LineResult> = {};
   for (const row of stored.results) results[row.hash] = JSON.parse(row.result) as LineResult;
@@ -138,7 +138,7 @@ async function translate(request: Request, env: Env, tester: Tester): Promise<Re
     if (!batch.refused && !batch.unreadable) {
       const insert = env.DB.prepare('INSERT OR REPLACE INTO translations (version, lang, video, hash, result) VALUES (?, ?, ?, ?, ?)');
       for (const [hash, result] of Object.entries(batch.results)) {
-        writes.push(insert.bind(PROMPT_VERSION, body.lang, body.videoId, hash, JSON.stringify(result)));
+        writes.push(insert.bind(promptVersion(body.lang), body.lang, body.videoId, hash, JSON.stringify(result)));
       }
     }
     await env.DB.batch(writes);
@@ -147,7 +147,7 @@ async function translate(request: Request, env: Env, tester: Tester): Promise<Re
   }
 
   // Units that testers reported are hidden for everyone, even if they were cached earlier.
-  await applySuppression(env.DB, PROMPT_VERSION, body.lang, body.videoId, results);
+  await applySuppression(env.DB, promptVersion(body.lang), body.lang, body.videoId, results);
   return json({ results, stats } satisfies TranslateResponse);
 }
 
@@ -160,7 +160,7 @@ async function grade(request: Request, env: Env, tester: Tester): Promise<Respon
   }
   if (await overLimit(env, tester)) return json({ error: 'over_budget' } satisfies OverBudgetResponse, 429);
   try {
-    const outcome = await gradeAnswers(env.OPENAI_API_KEY ?? '', body.items);
+    const outcome = await gradeAnswers(env.OPENAI_API_KEY ?? '', body.items, undefined, undefined, body.lang);
     if (outcome.costUsd > 0) await env.DB.batch(spendStatements(env, tester, outcome.costUsd));
     return json({ grades: outcome.grades });
   } catch (error) {
@@ -249,7 +249,7 @@ export default {
         } catch {
           return json({ error: 'bad_request' }, 400);
         }
-        const result = url.pathname === '/v1/events' ? await storeEvents(env.DB, tester, input) : await storeReport(env.DB, tester, input, PROMPT_VERSION);
+        const result = url.pathname === '/v1/events' ? await storeEvents(env.DB, tester, input) : await storeReport(env.DB, tester, input, promptVersion);
         return result.ok ? json(result) : json({ error: result.status === 429 ? 'rate_limited' : 'bad_request' }, result.status);
       }
     }

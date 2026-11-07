@@ -1,13 +1,14 @@
 // Marks a learner's typed meanings against the English the French replaced.
 
 import { z } from 'zod';
-import type { Grade } from '../../shared/protocol';
+import { LANGUAGE_NAMES, LANGUAGES, type Grade, type Language } from '../../shared/protocol';
 import { costOfOpenAI, OpenAIError } from './openai';
 
 export const GRADE_MODEL = 'gpt-6-luna';
 const MAX_ITEMS = 20;
 
 export const GradeRequestSchema = z.object({
+  lang: z.enum(LANGUAGES).default('fr'),
   items: z
     .array(z.object({ french: z.string().max(200), gold: z.string().max(200), answer: z.string().max(200) }))
     .min(1)
@@ -16,7 +17,7 @@ export const GradeRequestSchema = z.object({
 
 const OutputSchema = z.object({ grades: z.array(z.enum(['correct', 'close', 'wrong'])) });
 
-const INSTRUCTIONS = `You mark a language learner's answers. For each item you get a French word or phrase, the English it stands for in a sentence (the gold meaning), and what the learner typed as its meaning.
+const instructions = (lang: Language) => `You mark a language learner's answers. For each item you get a ${LANGUAGE_NAMES[lang]} word or phrase, the English it stands for in a sentence (the gold meaning), and what the learner typed as its meaning.
 
 Give one grade per item, in order:
 - correct: the learner's answer means the same as the gold meaning. Synonyms, different wording, and a missing or extra article all count.
@@ -35,6 +36,7 @@ export async function gradeAnswers(
   items: { french: string; gold: string; answer: string }[],
   model = GRADE_MODEL,
   fetchImpl: typeof fetch = fetch,
+  lang: Language = 'fr',
 ): Promise<GradeOutcome> {
   // Blank answers and "no idea" never need a model.
   const noIdea = (answer: string) => !answer.trim() || /^(no idea|idk|\?+|-+)$/i.test(answer.trim());
@@ -48,8 +50,8 @@ export async function gradeAnswers(
     headers: { 'content-type': 'application/json', authorization: `Bearer ${apiKey}` },
     body: JSON.stringify({
       model,
-      instructions: INSTRUCTIONS,
-      input: toGrade.map(({ item }, i) => `Item ${i}\nFrench: ${item.french}\nGold meaning: ${item.gold}\nLearner typed: ${item.answer}`).join('\n\n'),
+      instructions: instructions(lang),
+      input: toGrade.map(({ item }, i) => `Item ${i}\n${LANGUAGE_NAMES[lang]}: ${item.french}\nGold meaning: ${item.gold}\nLearner typed: ${item.answer}`).join('\n\n'),
       max_output_tokens: 2000,
       reasoning: { effort: 'low' },
       text: { format: { type: 'json_schema', name: 'grades', strict: true, schema } },
