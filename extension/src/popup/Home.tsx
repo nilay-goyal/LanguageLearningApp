@@ -96,7 +96,7 @@ export function Home({ progress: p, now, enabled, onToggle, onHow, onWardrobe, o
         <button
           type="button"
           data-testid="flower"
-          aria-label={`Your flower, level ${level.level} ${STAGE_NAMES[level.stage]}, ${minutes} of ${goal} minutes today. Open the wardrobe`}
+          aria-label={`Your flower, LVL ${level.level}, ${STAGE_NAMES[level.stage]}, ${minutes} of ${goal} minutes today. Open the wardrobe`}
           onClick={onWardrobe}
           style={css({ position: 'absolute', left: 30, top: 0, display: 'block', width: 300, height: 280, border: 'none', background: 'transparent', padding: 0, cursor: 'pointer' })}
         >

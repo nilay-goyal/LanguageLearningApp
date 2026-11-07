@@ -201,7 +201,7 @@ test('words: with nothing saved it says how to save a word', async () => {
 
 test('quests: a finished quest can be claimed once, and the count and gems follow', async () => {
   const page = await openPopup();
-  await expect(page.getByTestId('tab-quests')).toHaveAccessibleName('Quests, 2 quests to do');
+  await expect(page.getByTestId('tab-quests')).toHaveAccessibleName(/^Questss*2$/);
   await tab(page, 'quests');
   const save = page.getByTestId('quest-save');
   await expect(save).toContainText('Claim +5');

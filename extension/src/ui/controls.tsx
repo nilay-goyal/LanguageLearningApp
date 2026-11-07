@@ -140,7 +140,6 @@ export function WavyNav({ active, onSelect, questsLeft = 0 }: { active: TabId; o
               })}
               data-testid={`tab-${tab.id}`}
               aria-current={on ? 'page' : undefined}
-              aria-label={badge ? `Quests, ${questsLeft} ${questsLeft === 1 ? 'quest' : 'quests'} to do` : undefined}
               onClick={() => onSelect(tab.id)}
             >
               {on ? <TabFlower /> : <span style={css({ display: 'block', height: 14 })} />}

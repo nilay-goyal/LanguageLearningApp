@@ -127,7 +127,6 @@ export function Quests({ progress: p, now, onClaimQuest, onClaimChallenge }: Que
               key={q.id}
               type="button"
               data-testid={`quest-${q.id}`}
-              aria-label={`${QUEST_TITLES[q.id]}, ${progress}${claimable ? `. Tap to claim ${q.reward} gems` : ''}`}
               onClick={() => claimable && onClaimQuest(q.id)}
               style={css({
                 position: 'relative',

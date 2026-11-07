@@ -1,5 +1,6 @@
 // Loads the built extension into Chromium and runs it against the fake Netflix page.
 // Run with `npm run test:e2e`, which builds first.
+import AxeBuilder from '@axe-core/playwright';
 import { type BrowserContext, chromium, expect, type Page, test, type Worker } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -756,4 +757,46 @@ test('end card: the rating nudges how quickly French is added, and can be taken 
   await expect.poll(pace).toBe(1.2);
   await page.getByTestId('rate-right').click();
   await expect.poll(pace).toBe(1);
+});
+
+// ---- Isolation and accessibility of what we draw on Netflix ----
+
+test('the hover card is untouched by hostile page styles, and our styles do not leak out', async () => {
+  apiHandler = withLookup();
+  const page = await openAtStage(250);
+  await hoverAFrenchWord(page);
+  await expect(page.getByTestId('hover-card')).toBeVisible();
+
+  // The page tries everything: its own fonts, colours, borders and button styles, all marked important.
+  await page.addStyleTag({ content: '* { font-family: serif !important; color: red !important; border: 4px solid red !important; } button { background: red !important; width: 3px !important; }' });
+  const style = (testId: string, prop: string) => page.getByTestId(testId).evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
+  expect(await style('hover-french', 'font-family')).toContain('Bricolage');
+  expect(await style('hover-french', 'color')).toBe('rgb(18, 18, 18)');
+  expect(await style('save', 'background-color')).toBe('rgb(18, 18, 18)');
+  expect(await style('save', 'border-top-width')).toBe('0px');
+  expect(await style('hover-card', 'width')).toBe('300px');
+
+  // And the other way: a page element that happens to use our class names is not styled by us.
+  const leaked = await page.evaluate(() => {
+    const stray = document.createElement('div');
+    stray.className = 'card toast layer block line row scale debug';
+    document.body.append(stray);
+    const s = getComputedStyle(stray);
+    const out = { position: s.position, animationName: s.animationName, pointerEvents: s.pointerEvents, zIndex: s.zIndex };
+    stray.remove();
+    return out;
+  });
+  expect(leaked).toEqual({ position: 'static', animationName: 'none', pointerEvents: 'auto', zIndex: 'auto' });
+});
+
+test('the hover card has no accessibility violations', async () => {
+  apiHandler = withLookup();
+  const page = await openAtStage(250);
+  await hoverAFrenchWord(page);
+  await expect(page.getByTestId('hover-card')).toBeVisible();
+  await expect(page.getByTestId('hover-chip')).toBeVisible();
+  const results = await new AxeBuilder({ page }).include([['#subtitle-learning-root', '[data-testid="hover-card"]']]).analyze();
+  // It really looked at the card: plenty of rules passed on it.
+  expect(results.passes.length).toBeGreaterThan(5);
+  expect(results.violations.map((v) => ({ id: v.id, html: v.nodes[0]?.html.slice(0, 100) }))).toEqual([]);
 });

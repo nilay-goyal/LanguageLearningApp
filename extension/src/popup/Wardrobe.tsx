@@ -64,19 +64,19 @@ export function Wardrobe({ progress: p, onBack, onTap }: WardrobeProps) {
           if (on) {
             tag = 'Wearing';
             tagStyle = { ...chip, background: COLOR.ink, color: COLOR.white };
-            aria = `${item.name}, wearing. Tap to take off`;
+            aria = `${item.name}. ${tag}. Tap to take off`;
           } else if (owned) {
             tag = 'Owned';
             tagStyle = { ...chip, background: 'rgba(255,255,255,0.6)', color: COLOR.ink };
-            aria = `${item.name}, owned. Tap to wear`;
+            aria = `${item.name}. ${tag}. Tap to wear`;
           } else if (item.price !== undefined) {
             tag = `◆ ${item.price}`;
             tagStyle = { ...chip, background: COLOR.cobalt, color: COLOR.white };
-            aria = `${item.name}, ${item.price} gems`;
+            aria = `${item.name}. ${tag} gems`;
           } else {
             tag = unlock ? unlock.text + (unlock.progress ? ` · ${unlock.progress}` : '') : 'Locked';
             tagStyle = { ...chip, background: 'transparent', color: COLOR.ink, border: `1.5px dashed ${COLOR.ink}`, fontWeight: 600 };
-            aria = `${item.name}, locked: ${unlock?.text ?? ''}`;
+            aria = `${item.name}. ${tag}. Locked`;
           }
           return (
             <button

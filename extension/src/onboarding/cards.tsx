@@ -202,7 +202,7 @@ export function LanguageCard({ onBack, onNext, onInterest }: { onBack: () => voi
               type="button"
               data-testid={`lang-${l.code}`}
               aria-pressed={l.available ? 'true' : 'false'}
-              aria-label={l.available ? undefined : `${l.en}, coming soon. Tap to be told when it's ready`}
+              title={l.available ? undefined : "Tap to be told when it's ready"}
               onClick={() => {
                 if (!l.available) {
                   setNoted(l.code);
@@ -227,13 +227,13 @@ export function LanguageCard({ onBack, onNext, onInterest }: { onBack: () => voi
                 border: 'none',
                 ...(picked
                   ? { background: COLOR.sun, color: COLOR.ink, transform: 'rotate(-2deg)' }
-                  : { background: 'rgba(255,255,255,0.12)', color: COLOR.white, opacity: 0.55 }),
+                  : { background: 'rgba(255,255,255,0.06)', color: COLOR.white }),
               })}
             >
               <span lang={l.code} style={css({ fontFamily: FONT.display, fontSize: 19, fontWeight: 600, letterSpacing: '-0.4px', lineHeight: 1.1 })}>{l.native}</span>
-              <span style={css({ fontSize: 12, opacity: 0.75 })}>{l.en}</span>
+              <span style={css({ fontSize: 12, opacity: l.available ? 0.75 : 0.95 })}>{l.en}</span>
               {!l.available && (
-                <span style={css({ position: 'absolute', bottom: 9, right: 8, fontSize: 9, fontWeight: 700, borderRadius: 999, padding: '2px 6px', background: 'rgba(255,255,255,0.25)', color: COLOR.white })}>Soon</span>
+                <span style={css({ position: 'absolute', bottom: 9, right: 8, fontSize: 9, fontWeight: 700, borderRadius: 999, padding: '2px 6px', background: COLOR.white, color: COLOR.cobalt })}>Soon</span>
               )}
             </button>
           );
@@ -434,7 +434,7 @@ export function GoalCard({ minutes, nudge, onMinutes, onNudge, onBack, onNext }:
                 type="button"
                 data-testid={`goal-${f.minutes}`}
                 aria-pressed={on ? 'true' : 'false'}
-                aria-label={`${f.minutes} minutes a day, ${f.label}`}
+                title={`${f.minutes} minutes a day`}
                 onClick={() => onMinutes(f.minutes)}
                 style={css({
                   position: 'absolute',
@@ -493,7 +493,7 @@ const p2 = (n: number) => Math.round(n * S * 100) / 100;
 function Sticker({ background, rotate, week, title, position }: { background: string; rotate: number; week: string; title: string; position: Record<string, number> }) {
   return (
     <div style={css({ position: 'absolute', ...position, transform: `rotate(${rotate}deg)`, background, border: `${p2(2)}px solid ${COLOR.ink}`, borderRadius: p2(22), padding: `${p2(10)}px ${p2(16)}px` })}>
-      <div style={css({ fontSize: p2(11), fontWeight: 600, opacity: 0.6, textTransform: 'uppercase', letterSpacing: `${p2(0.6)}px` })}>{week}</div>
+      <div style={css({ fontSize: p2(11), fontWeight: 600, opacity: 0.75, textTransform: 'uppercase', letterSpacing: `${p2(0.6)}px` })}>{week}</div>
       <div style={css({ fontFamily: FONT.display, fontSize: p2(19), fontWeight: 700 })}>{title}</div>
     </div>
   );
