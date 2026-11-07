@@ -3,6 +3,7 @@
 import type { RunUnit } from '../subtitles/ttml';
 import type { Block } from './display';
 import { FEEDBACK_CSS, FeedbackCard, type FeedbackStage } from './FeedbackCard';
+import { EndCard, type EndCardProps } from './EndCard';
 import { HoverLayer, type HoverProps } from './HoverCard';
 
 /** A French word's identity, to tell which one the hover card is for. */
@@ -30,6 +31,8 @@ export interface CaptionProps {
   product?: boolean;
   /** The hover card, the paused note and the mini bar, while a French word is being looked at. */
   hover?: HoverProps | null;
+  /** The end-of-episode card, over the credits. */
+  endCard?: EndCardProps | null;
   onWord?: (unit: RunUnit, rect: DOMRect) => void;
   onWordLeave?: () => void;
   blocks: Block[];
@@ -84,7 +87,7 @@ export const CAPTION_CSS = `
 ${FEEDBACK_CSS}
 `;
 
-export function Caption({ blocks, box, style, debug, toast, feedback, product, hover, onWord, onWordLeave }: CaptionProps) {
+export function Caption({ blocks, box, style, debug, toast, feedback, product, hover, endCard, onWord, onWordLeave }: CaptionProps) {
   const fontSize = `${Math.min(72, Math.max(14, box.height * style.fontRatio))}px`;
   const active = hover ? unitKey(hover.state.unit) : null;
   return (
@@ -129,6 +132,7 @@ export function Caption({ blocks, box, style, debug, toast, feedback, product, h
         </div>
       ))}
       {hover && <HoverLayer {...hover} />}
+      {endCard && <EndCard {...endCard} />}
       {toast && <div class="toast" data-testid="toast">{toast}</div>}
       {feedback && <FeedbackCard stage={feedback.stage} onEnjoy={feedback.onEnjoy} onFollow={feedback.onFollow} />}
       {debug && <div class="debug" data-testid="debug-label">{debug}</div>}

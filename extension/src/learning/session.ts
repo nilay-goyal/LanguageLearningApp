@@ -12,6 +12,7 @@ import { emptyStore, type ExposureStore, offerHeldOut, recordShown, unitKey } fr
 import type { Cue, Run } from '../subtitles/ttml';
 import { hybridRuns } from './hybrid';
 import { cueKeyOf, type Line } from './lines';
+import { rememberUnit, type SeenUnit } from './quiz';
 
 export type TranslateOutcome =
   | { ok: true; response: TranslateResponse }
@@ -109,6 +110,8 @@ export class LearningSession {
   private reported: Set<string>;
   private stats = freshStats();
   private lateIds = new Set<string>();
+  /** The French shown in this episode, for the end-of-episode quick check. */
+  private seenUnits: SeenUnit[] = [];
 
   pace = 1;
   relaxTicks = false;
@@ -131,6 +134,7 @@ export class LearningSession {
     this.glossary = {};
     this.shown.clear();
     this.lateIds.clear();
+    this.seenUnits = [];
     this.setLines([], 0);
   }
 
@@ -247,6 +251,7 @@ export class LearningSession {
     s.words += line.words.length;
     const wps = line.words.length / Math.max(0.5, line.end - line.begin);
     for (const c of shown) {
+      if (c.tier <= 3 && c.text) this.seenUnits = rememberUnit(this.seenUnits, { french: c.text, english: line.words.slice(c.start, c.end).join(' ') });
       s.tiers[c.tier - 1]!++;
       s.l2Words += c.end - c.start;
       s.bySpeed[speedBin(wps)]!++;
@@ -285,6 +290,11 @@ export class LearningSession {
     }
     this.unsaved++;
     this.flush();
+  }
+
+  /** The French words shown so far in this episode, with what they replaced. */
+  seenInEpisode(): SeenUnit[] {
+    return [...this.seenUnits];
   }
 
   /** How many words the learner knows right now (shown 25 times). */

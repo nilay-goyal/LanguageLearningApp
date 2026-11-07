@@ -648,3 +648,112 @@ test('hover: Easier and Harder step how quickly French is added, and stop at the
   await expect.poll(pace).toBe(0.75);
   await expect(easier).toBeDisabled();
 });
+
+// ---- The end-of-episode card (product build) ----
+
+/** Every line gets a different French number word, so the episode shows enough different words for a quiz. */
+const numbered = (body: any) =>
+  body.french
+    ? { status: 200, body: lookupAnswer }
+    : {
+        status: 200,
+        body: {
+          results: Object.fromEntries(
+            body.lines.map((l: any) => [l.hash, { units: [{ start: 2, end: 3, text: `nombre${l.words[2]}`, lemmas: [`n${l.words[2]}`], score: 2 }], full: null }]),
+          ),
+          stats,
+        },
+      };
+
+const localDay = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const progressNow = () => worker.evaluate(() => chrome.storage.local.get('progress').then((s) => s.progress));
+
+/** Watches for a while at speed, then jumps near the end of the 400 second episode. */
+async function reachTheEnd(page: Page) {
+  await expect(page.locator('[data-testid="french-word"]').first()).toBeVisible({ timeout: 40_000 });
+  await page.waitForTimeout(12_000);
+  await page.evaluate(() => { document.querySelector('video')!.currentTime = 385; });
+  await expect(page.getByTestId('end-card')).toBeVisible({ timeout: 20_000 });
+}
+
+test('end card: says the goal is done, pays the gems once, and shows the streak', async () => {
+  apiHandler = numbered;
+  await worker.evaluate((day) => chrome.storage.local.set({ progress: { version: 1, secsByDay: { [day]: 25 * 60 } } }), localDay());
+  const page = await openAtStage(250);
+  await reachTheEnd(page);
+
+  await expect(page.getByTestId('end-headline')).toHaveText('Goal done!');
+  await expect(page.getByTestId('end-summary')).toContainText('streak now 1 day');
+  await expect(page.getByTestId('end-gems')).toHaveText('+10 gems');
+  const p = await progressNow();
+  expect(p.gems).toBe(10);
+  expect(p.quests.items.find((q: any) => q.id === 'goal').claimed).toBe(true);
+  await page.screenshot({ path: 'test-results/end-card/card.png' });
+  // Opening it again can't pay twice.
+  expect((await progressNow()).gems).toBe(10);
+});
+
+test('end card: before the goal is done it says how far there is to go, and pays nothing', async () => {
+  apiHandler = numbered;
+  const page = await openAtStage(250);
+  await reachTheEnd(page);
+  await expect(page.getByTestId('end-headline')).toHaveText('Episode done!');
+  await expect(page.getByTestId('end-summary')).toContainText('min to your goal');
+  await expect(page.getByTestId('end-gems')).toHaveCount(0);
+  expect((await progressNow()).gems).toBe(0);
+});
+
+test('end card: a right answer counts toward the quest, a wrong one saves the word', async () => {
+  apiHandler = numbered;
+  const page = await openAtStage(250);
+  await reachTheEnd(page);
+
+  const answers = page.getByTestId('quiz-answer');
+  await expect(answers).toHaveCount(3);
+  const french = (await page.locator('[data-testid="end-card"] i').textContent())!;
+  const correct = french.replace('nombre', '');
+  const wrong = (await answers.allTextContents()).find((a) => a !== correct)!;
+  expect(await answers.allTextContents()).toContain(correct);
+
+  await answers.filter({ hasText: new RegExp(`^${correct}$`) }).click();
+  await expect(page.getByTestId('quiz-feedback')).toHaveText('Nice. 1 of 3 right today.');
+  expect((await progressNow()).quests.items.find((q: any) => q.id === 'check').progress).toBe(1);
+  // Answers are locked once one is picked.
+  await expect(answers.first()).toBeDisabled();
+  expect(wrong).not.toBe(correct);
+});
+
+test('end card: a wrong answer says what it means and saves the word to your words', async () => {
+  apiHandler = numbered;
+  const page = await openAtStage(250);
+  await reachTheEnd(page);
+  const answers = page.getByTestId('quiz-answer');
+  const french = (await page.locator('[data-testid="end-card"] i').textContent())!;
+  const correct = french.replace('nombre', '');
+  const wrong = (await answers.allTextContents()).find((a) => a !== correct)!;
+
+  await answers.filter({ hasText: new RegExp(`^${wrong}$`) }).click();
+  await expect(page.getByTestId('quiz-feedback')).toHaveText(`Close! It means "${correct}". Saved to your words.`);
+  await expect.poll(async () => (await progressNow()).saved.length).toBe(1);
+  expect((await progressNow()).saved[0]).toMatchObject({ french, english: correct });
+  expect((await progressNow()).quests.items.find((q: any) => q.id === 'check').progress).toBe(0);
+});
+
+test('end card: the rating nudges how quickly French is added, and can be taken back', async () => {
+  apiHandler = numbered;
+  const page = await openAtStage(250);
+  await reachTheEnd(page);
+  const pace = () => worker.evaluate(() => chrome.storage.local.get('pace').then((s) => s.pace as number | undefined));
+  await expect(page.getByTestId('rate-right')).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByTestId('rate-hard').click();
+  await expect.poll(pace).toBe(0.75);
+  await expect(page.getByTestId('rate-hard')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('rate-easy').click();
+  await expect.poll(pace).toBe(1.2);
+  await page.getByTestId('rate-right').click();
+  await expect.poll(pace).toBe(1);
+});

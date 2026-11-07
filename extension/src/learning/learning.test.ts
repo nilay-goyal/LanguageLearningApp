@@ -314,3 +314,28 @@ describe('I know it', () => {
     expect(s.knownWords()).toBe(1);
   });
 });
+
+describe('words seen in an episode', () => {
+  it('collects the French shown, and starts again for a new episode', async () => {
+    const cues = Array.from({ length: 60 }, (_, i) => cue(i, `line number ${i} says something here`));
+    const translate = (r: TranslateRequest): TranslateOutcome => {
+      const results: Record<string, LineResult> = {};
+      for (const l of r.lines) results[l.hash] = { units: [{ start: 2, end: 3, text: `nombre${l.words[2]}`, lemmas: [`n${l.words[2]}`], score: 2 }], full: null };
+      return { ok: true, response: { results, stats: { cached: 0, translated: r.lines.length, dropped: 0, refused: false, costUsd: 0 } } };
+    };
+    const s = new LearningSession({ translate: async (r) => translate(r), save: () => undefined }, createState(400));
+    s.relaxTicks = true;
+    s.setEpisode('1');
+    s.setLines(await buildLines(cues), 0);
+    for (let i = 0; i < 6; i++) {
+      s.tick(0, false);
+      await flush();
+    }
+    for (let t = 0; t <= 170; t += 1) s.tick(t, true);
+    const seen = s.seenInEpisode();
+    expect(seen.length).toBeGreaterThan(2);
+    expect(seen.every((u) => /^nombre\d+$/.test(u.french) && u.english === u.french.replace('nombre', ''))).toBe(true);
+    s.setEpisode('2');
+    expect(s.seenInEpisode()).toEqual([]);
+  });
+});

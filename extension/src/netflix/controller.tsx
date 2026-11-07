@@ -4,9 +4,9 @@
 import { render } from 'preact';
 import { type LookupResponse, lengthBucket, paceBucket, type ReportRequest, type TelemetryEvent } from '../../../shared/protocol';
 import { IS_TESTER } from '../config';
-import { goalMinutes, minutesToday, streakNow, wordKey } from '../progress/progress';
+import { goalMinutes, minutesToday, streakNow, understoodDelta, understoodPct, wordKey } from '../progress/progress';
 import type { Progress } from '../progress/types';
-import { sendAction, watchProgress } from '../progress/storage';
+import { loadProgress, sendAction, watchProgress } from '../progress/storage';
 import { loadPageFonts } from '../ui/fonts';
 import {
   COMMAND_MESSAGE,
@@ -19,6 +19,8 @@ import {
 import { Caption, CAPTION_CSS, type CaptionProps, type CaptionStyle, DEFAULT_CAPTION_STYLE, unitKey } from '../overlay/Caption';
 import type { FeedbackStage } from '../overlay/FeedbackCard';
 import type { HoverProps } from '../overlay/HoverCard';
+import type { EndCardProps, Rating } from '../overlay/EndCard';
+import { buildQuiz, type Quiz } from '../learning/quiz';
 import { buildBlocks, chooseSource, type Placement, syncSummary } from '../overlay/display';
 import { buildLines } from '../learning/lines';
 import { deserializeState, LearningSession, serializeState, type TranslateOutcome } from '../learning/session';
@@ -89,6 +91,10 @@ const MIN_FEEDBACK_SECS = FAST_TEST ? 5 : 600;
 /** An episode watched for less than this gets no summary event. */
 const MIN_EPISODE_SECS = FAST_TEST ? 5 : 120;
 const END_WINDOW_SECS = 25;
+/** The product's end card needs this much watching first. The test builds and development use a few seconds. */
+const MIN_END_CARD_SECS = FAST_TEST || import.meta.env.DEV ? 5 : 300;
+/** The end card goes away on its own after this long without being touched. */
+const END_CARD_MS = 45_000;
 
 const log = (...args: unknown[]) => {
   if (import.meta.env.DEV) console.debug('[subtitle-learning]', ...args);
@@ -130,6 +136,22 @@ export class CaptionController {
   private hoverTimer: ReturnType<typeof setTimeout> | undefined;
   private lookups = new Map<string, LookupResponse | 'pending' | 'failed'>();
   private progress: Progress | null = null;
+
+  // ---- The end card (product build) ----
+  private endCard: {
+    until: number;
+    basePace: number;
+    headline: string;
+    minutes: number;
+    streak: number | null;
+    toGoal: number;
+    gems: number;
+    understood: { pct: number; delta: number | null } | null;
+    quiz: Quiz | null;
+    picked: string | null;
+    feedback: string | null;
+    rating: Rating;
+  } | null = null;
 
   // ---- Tester study ----
   /** The tester build stays off until the welcome page is finished. */
@@ -366,19 +388,110 @@ export class CaptionController {
     this.epRefetches = 0;
     this.epSent = false;
     this.feedback = null;
+    this.endCard = null;
     this.feedbackDone = false;
     this.frenchSeen = null;
   }
 
   /** Near the end of an episode watched for a while, asks the two questions once. */
   private maybeAskFeedback(video: HTMLVideoElement): void {
-    if (!IS_TESTER || this.feedbackDone || this.feedback || this.epPlaySecs < MIN_FEEDBACK_SECS) return;
+    if (this.feedbackDone || this.feedback || this.endCard || this.epPlaySecs < (PRODUCT ? MIN_END_CARD_SECS : MIN_FEEDBACK_SECS)) return;
     const remaining = video.duration - video.currentTime;
     if (!video.ended && !(Number.isFinite(remaining) && remaining < END_WINDOW_SECS && remaining >= 0)) return;
     this.feedbackDone = true;
+    if (PRODUCT) {
+      void this.openEndCard();
+      return;
+    }
     this.feedback = { stage: 'enjoy', until: performance.now() + FEEDBACK_MS, enjoy: null };
     this.finishEpisode();
     this.lastKey = '';
+  }
+
+  // ---- The end card ----
+
+  /** Settles the day's totals, pays the daily goal if it is done, and then shows the card. */
+  private async openEndCard(): Promise<void> {
+    this.sendProgress();
+    // These go through the background one after another, so the claim sees the time just sent.
+    const paid = await sendAction({ type: 'claimQuest', id: 'goal' });
+    const p = await loadProgress();
+    const now = Date.now();
+    const goal = goalMinutes(p);
+    const today = minutesToday(p, now);
+    const done = today >= goal;
+    const pct = understoodPct(p, now);
+    this.endCard = {
+      until: performance.now() + END_CARD_MS,
+      basePace: this.session?.pace ?? 1,
+      headline: done ? 'Goal done!' : 'Episode done!',
+      minutes: Math.max(1, Math.round(this.epPlaySecs / 60)),
+      streak: done ? streakNow(p, now) : null,
+      toGoal: Math.max(0, goal - today),
+      gems: paid.gems ?? 0,
+      understood: pct === null ? null : { pct, delta: understoodDelta(p, now) },
+      quiz: buildQuiz(this.session?.seenInEpisode() ?? []),
+      picked: null,
+      feedback: null,
+      rating: 'right',
+    };
+    this.lastKey = '';
+  }
+
+  private async pickAnswer(answer: string): Promise<void> {
+    const card = this.endCard;
+    const quiz = card?.quiz;
+    if (!card || !quiz || card.picked !== null) return;
+    card.picked = answer;
+    card.until = performance.now() + END_CARD_MS;
+    if (answer === quiz.correct) {
+      await sendAction({ type: 'check', correct: true });
+      const quest = (await loadProgress()).quests.items.find((q) => q.id === 'check');
+      card.feedback = `Nice. ${Math.floor(quest?.progress ?? 1)} of ${quest?.target ?? 3} right today.`;
+    } else {
+      // A word that was missed goes into your words, so it comes back to be watered.
+      await sendAction({ type: 'save', french: quiz.french, english: quiz.correct });
+      card.feedback = `Close! It means "${quiz.correct}". Saved to your words.`;
+    }
+    this.lastKey = '';
+  }
+
+  /** "Too easy" asks for more French, "Too hard" for less, "Just right" goes back to how it was. */
+  private rate(rating: Rating): void {
+    const card = this.endCard;
+    if (!card) return;
+    card.rating = rating;
+    card.until = performance.now() + END_CARD_MS;
+    const base = PACES.reduce((best, v, i) => (Math.abs(v - card.basePace) < Math.abs(PACES[best]! - card.basePace) ? i : best), 0);
+    const target = PACES[Math.max(0, Math.min(PACES.length - 1, base + (rating === 'easy' ? 1 : rating === 'hard' ? -1 : 0)))]!;
+    if (this.session) this.session.pace = target;
+    void browser.storage.local.set({ [PACE_KEY]: target });
+    this.lastKey = '';
+  }
+
+  private endCardProps(): EndCardProps | null {
+    const card = this.endCard;
+    if (!card) return null;
+    return {
+      box: { width: this.box.width, height: this.box.height },
+      headline: card.headline,
+      minutes: card.minutes,
+      streak: card.streak,
+      toGoal: card.toGoal,
+      gems: card.gems,
+      understood: card.understood,
+      quiz: card.quiz,
+      picked: card.picked,
+      feedback: card.feedback,
+      rating: card.rating,
+      onPick: (answer) => void this.pickAnswer(answer),
+      onRate: (rating) => this.rate(rating),
+    };
+  }
+
+  private endCardSignature(): string {
+    const { until: _until, ...rest } = this.endCard ?? ({ until: 0 } as NonNullable<typeof this.endCard>);
+    return this.endCard ? JSON.stringify(rest) : '';
   }
 
   private feedbackProps(): CaptionProps['feedback'] {
@@ -875,6 +988,10 @@ export class CaptionController {
       this.feedback = null;
       this.lastKey = '';
     }
+    if (this.endCard && now > this.endCard.until) {
+      this.endCard = null;
+      this.lastKey = '';
+    }
     this.maybeAskFeedback(video);
   }
 
@@ -913,13 +1030,13 @@ export class CaptionController {
     const shown = active.map((cue) => ({ ...cue, lines: this.displayLines(cue) }));
     this.noteFrench(video.paused);
 
-    const key = JSON.stringify([source, shown.map((c) => c.lines), this.nativeText, this.nativePlacement, this.box, this.style, debug, this.toast, this.feedback?.stage, this.hoverSignature()]);
+    const key = JSON.stringify([source, shown.map((c) => c.lines), this.nativeText, this.nativePlacement, this.box, this.style, debug, this.toast, this.feedback?.stage, this.hoverSignature(), this.endCardSignature()]);
     if (key === this.lastKey) return;
     this.lastKey = key;
 
     const blocks = buildBlocks(source, shown, this.nativeText, this.nativePlacement, this.bottomOffset);
     render(
-      <Caption blocks={blocks} box={this.box} style={this.style} debug={debug} toast={this.toast ?? undefined} feedback={this.feedbackProps()} product={PRODUCT} hover={this.hoverProps()} onWord={PRODUCT ? this.onWord : undefined} onWordLeave={this.onWordLeave} />,
+      <Caption blocks={blocks} box={this.box} style={this.style} debug={debug} toast={this.toast ?? undefined} feedback={this.feedbackProps()} product={PRODUCT} hover={this.hoverProps()} endCard={this.endCardProps()} onWord={PRODUCT ? this.onWord : undefined} onWordLeave={this.onWordLeave} />,
       this.mount,
     );
 
