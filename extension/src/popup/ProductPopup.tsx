@@ -10,6 +10,7 @@ import { needsSetup, nextCard } from '../onboarding/finish';
 import { FinishSetup } from './FinishSetup';
 import { joinNames, mainService, resumeUrl, SERVICE_INFO } from '../platforms/services';
 import { Forecast } from './Forecast';
+import { OnboardingFlow } from '../onboarding/Flow';
 import { Home } from './Home';
 import { Settings } from './Settings';
 import { ProSheet } from './ProSheet';
@@ -38,6 +39,8 @@ export function ProductPopup() {
   const [how, setHow] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [settings, setSettings] = useState(false);
+  /** Onboarding is running here, started on this card (set by "Finish setting up"). */
+  const [resumeAt, setResumeAt] = useState<number | null>(null);
   const [pro, setPro] = useState(false);
   /** undefined until the account has been read; null if nobody is signed in. */
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
@@ -55,6 +58,12 @@ export function ProductPopup() {
     [],
   );
   useEffect(() => watchAccount(setAccount), []);
+  // Someone new starts onboarding here. Once it has started it stays open until it is finished, even though the first
+  // answer being saved means they are no longer "new" (which would swap it for "Finish setting up" half way).
+  const brandNew = !!progress && (!progress.onboarding || (progress.onboarding.step === 0 && !progress.onboarding.done));
+  useEffect(() => {
+    if (brandNew) setResumeAt((at) => at ?? 1);
+  }, [brandNew]);
   useEffect(() => {
     void browser.storage.local.get(ENABLED_KEY).then((s) => setEnabled(isEnabledValue(s[ENABLED_KEY])));
     // Today's minutes and the "new quests in N h" line stay current while the popup is open.
@@ -71,12 +80,23 @@ export function ProductPopup() {
   if (!progress || (ACCOUNTS_ENABLED && account === undefined)) return <style>{pageCss}</style>;
   const signedIn = !!account;
 
-  // Onboarding was closed part-way: the popup offers to finish it instead of showing Home.
+  // Setup isn't finished. Onboarding runs right here in the popup: from the first card for someone new, and if they
+  // closed it part-way the popup offers to finish it ("Finish setting up") and picks up at the next card.
   if (needsSetup(progress, ACCOUNTS_ENABLED, signedIn)) {
+    if (brandNew || resumeAt !== null) {
+      return (
+        <>
+          <style>{pageCss}</style>
+          <div style={css({ width: 360, height: 600, background: COLOR.cream, overflow: 'hidden' })}>
+            <OnboardingFlow startAt={resumeAt ?? 1} onFinished={() => setResumeAt(null)} />
+          </div>
+        </>
+      );
+    }
     return (
       <>
         <style>{pageCss}</style>
-        <FinishSetup progress={progress} accounts={ACCOUNTS_ENABLED} signedIn={signedIn} onFinish={() => void browser.tabs.create({ url: browser.runtime.getURL(`/onboarding.html#step=${nextCard(progress, ACCOUNTS_ENABLED, signedIn)}`) })} />
+        <FinishSetup progress={progress} accounts={ACCOUNTS_ENABLED} signedIn={signedIn} onFinish={() => setResumeAt(nextCard(progress, ACCOUNTS_ENABLED, signedIn))} />
       </>
     );
   }
@@ -164,11 +184,11 @@ export function ProductPopup() {
               void saveAccount(null);
             }}
             onDelete={() => {
-              // Everything on this computer goes, and setup starts from the first card.
+              // Everything on this computer goes, and the popup starts onboarding again from the first card.
               void (async () => {
                 await browser.storage.local.clear();
-                await browser.tabs.create({ url: browser.runtime.getURL('/onboarding.html#step=1') });
-                window.close();
+                setSettings(false);
+                setResumeAt(null);
               })();
             }}
           />

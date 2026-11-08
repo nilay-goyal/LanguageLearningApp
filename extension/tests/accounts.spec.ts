@@ -59,8 +59,10 @@ async function popup(): Promise<Page> {
 
 test('onboarding ends with sign-up, and signing in finishes setup', async () => {
   const page = await context.newPage();
-  await page.goto(url('onboarding.html#step=1'));
+  // A first click on the icon: onboarding runs inside the popup.
+  await page.goto(url('popup.html'));
   await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByTestId('card-hook')).toBeVisible();
   await page.getByTestId('hook-next').click();
   await page.getByTestId('language-next').click();
   await page.getByTestId('services-next').click();
@@ -83,7 +85,8 @@ test('onboarding ends with sign-up, and signing in finishes setup', async () => 
   expect((await stored('progress:fr'))['progress:fr'].onboarding.done).toBe(false);
 
   await page.getByTestId('signup-google').click();
-  await expect.poll(() => page.isClosed(), { timeout: 5000 }).toBe(true);
+  // Signing in finishes setup, and the popup becomes the app.
+  await expect(page.getByTestId('tab-home-card')).toBeVisible();
   const s = await stored('account', 'progress:fr');
   expect(s.account).toMatchObject({ method: 'google', plan: 'free', trialEnds: null });
   expect(s['progress:fr'].onboarding).toMatchObject({ done: true, step: 7 });
@@ -99,11 +102,9 @@ test('the popup asks for sign-in until someone has signed in', async () => {
   expect(rows.at(-1)![0]).toContain('Save your plan');
   expect(rows.at(-1)![1]).toBe('false');
   expect(rows.slice(0, -1).every(([, done]) => done === 'true')).toBe(true);
-  const opened = context.waitForEvent('page');
+  // The button picks onboarding up again in the popup, at the sign-up card.
   await page.getByTestId('finish-button').click();
-  const tab = await opened;
-  await expect.poll(() => tab.url()).toMatch(/onboarding\.html#step=7$/);
-  await expect(tab.getByTestId('card-signup')).toBeVisible();
+  await expect(page.getByTestId('card-signup')).toBeVisible();
 });
 
 test('settings: the account card, the plan, and the free week', async () => {
@@ -259,11 +260,9 @@ test('signing out brings back sign-in, and deleting everything starts setup agai
   expect((await stored('progress:fr'))['progress:fr']).toBeDefined();
 
   await page.getByTestId('settings-delete').click();
-  const opened = context.waitForEvent('page');
   await page.getByTestId('delete-yes').click();
-  const fresh = await opened;
-  await expect.poll(() => fresh.url()).toMatch(/onboarding\.html#step=1$/);
-  await expect(fresh.getByTestId('card-hook')).toBeVisible();
+  // Setup starts again from the first card, in the same popup.
+  await expect(page.getByTestId('card-hook')).toBeVisible();
   const left = await worker.evaluate(() => chrome.storage.local.get(null));
   expect(left['progress:fr']).toBeUndefined();
   expect(left.account).toBeUndefined();
@@ -277,7 +276,7 @@ test('the preview build has none of the development tools', async () => {
   await page.goto(url('popup.html?dev'));
   await expect(page.getByTestId('tab-home-card')).toBeVisible();
   await expect(page.getByTestId('demo-progress')).toHaveCount(0);
-  for (const gone of ['gallery.html', 'options.html', 'welcome.html', 'check.html']) {
+  for (const gone of ['gallery.html', 'options.html', 'welcome.html', 'check.html', 'onboarding.html']) {
     const failed = await page.goto(url(gone)).then(
       (r) => !r || !r.ok(),
       () => true,

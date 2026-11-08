@@ -27,7 +27,8 @@ export default defineConfig({
       if (wxt.config.mode === 'development') return;
       // What people never see: the gallery, the developer panel link, and (outside the study build) the study's own
       // consent and check pages.
-      const left = STUDY_MODES.includes(wxt.config.mode) ? ['gallery', 'options'] : ['gallery', 'options', 'welcome', 'check'];
+      // The onboarding page is only for the tests: onboarding runs inside the popup.
+      const left = STUDY_MODES.includes(wxt.config.mode) ? ['gallery', 'options'] : ['gallery', 'options', 'welcome', 'check', 'onboarding'];
       for (const name of left) {
         const at = infos.findIndex((entry) => entry.name === name);
         if (at >= 0) infos.splice(at, 1);

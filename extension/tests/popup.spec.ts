@@ -165,12 +165,10 @@ test('before onboarding is finished the popup offers to finish it, not Home or H
   expect(done).toEqual(['true', 'true', 'true', 'false', 'false']);
   await expect(page.getByTestId('finish-line')).toHaveText("You're part-way through setup. Two quick questions and it starts growing.");
   await shot(page, 'finish-setup');
-  // The button reopens onboarding at the daily goal card.
-  const opened = context.waitForEvent('page');
+  // The button picks onboarding up again, right here in the popup, at the daily goal card.
   await page.getByTestId('finish-button').click();
-  const tabPage = await opened;
-  await expect.poll(() => tabPage.url()).toMatch(/onboarding\.html#step=5$/);
-  await expect(tabPage.getByTestId('card-goal')).toBeVisible();
+  await expect(page.getByTestId('card-goal')).toBeVisible();
+  await expect(page.getByTestId('card-goal')).toContainText('5/6');
 });
 
 test('words: tap a word to flip it, wilting ones are dashed, and watering three words works', async () => {
@@ -501,4 +499,50 @@ test('the developer panel can change the language being learned, and demo data f
   expect(stored['progress:es'].onboarding.language).toBe('es');
   expect(stored['progress:es'].saved[0].french).toBe('la playa');
   expect(stored['progress:fr']).toBeUndefined();
+});
+
+test('the first click on the icon starts onboarding inside the popup, and finishing it opens the app', async () => {
+  // A fresh install: nothing is stored, and the extension has opened no tab of its own.
+  expect(context.pages().filter((p) => p.url().includes('onboarding'))).toHaveLength(0);
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/popup.html`);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByTestId('card-hook')).toBeVisible();
+  await shot(page, 'first-click');
+  await page.getByTestId('hook-next').click();
+  await page.getByTestId('language-next').click();
+  await page.getByTestId('services-next').click();
+  await page.getByTestId('level-basic').click();
+  await page.getByTestId('level-next').click();
+  await page.getByTestId('goal-30').click();
+  await page.getByTestId('goal-next').click();
+  await expect(page.getByTestId('card-path')).toBeVisible();
+  await page.getByTestId('path-finish').click();
+
+  // Setup is done: the popup is now the app, and "How it works" shows once.
+  await expect(page.getByTestId('tab-home-card')).toBeVisible();
+  await expect(page.getByTestId('how-dialog')).toBeVisible();
+  const saved = (await getProgress()).onboarding!;
+  expect(saved).toMatchObject({ language: 'fr', levelId: 'basic', goalMin: 30, done: true, step: 7 });
+});
+
+test('closing the popup part-way keeps the answers, and clicking the icon again offers to finish', async () => {
+  const first = await context.newPage();
+  await first.goto(`chrome-extension://${extensionId}/popup.html`);
+  await first.getByTestId('hook-next').click();
+  await first.getByTestId('language-next').click();
+  await first.getByTestId('services-next').click();
+  await first.getByTestId('level-shows').click();
+  await first.getByTestId('level-next').click();
+  // The popup is closed here, as it is when someone clicks away.
+  await first.close();
+
+  const second = await context.newPage();
+  await second.goto(`chrome-extension://${extensionId}/popup.html`);
+  await expect(second.getByTestId('finish-setup')).toBeVisible();
+  await second.getByTestId('finish-button').click();
+  // It picks up at the daily goal card, with the earlier answer kept.
+  await expect(second.getByTestId('card-goal')).toBeVisible();
+  await second.getByRole('button', { name: 'Back' }).click();
+  await expect(second.getByTestId('level-shows')).toHaveAttribute('aria-pressed', 'true');
 });

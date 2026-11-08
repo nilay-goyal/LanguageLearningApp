@@ -43,8 +43,9 @@ async function openOnboarding(): Promise<Page> {
   return page;
 }
 
-test('opens by itself when the extension is first installed', async () => {
-  await expect.poll(() => context.pages().some((p) => p.url().endsWith('/onboarding.html')), { timeout: 10_000 }).toBe(true);
+test('installing opens no page: onboarding waits for the first click on the icon', async () => {
+  await new Promise((r) => setTimeout(r, 2000));
+  expect(context.pages().some((p) => p.url().includes('onboarding'))).toBe(false);
 });
 
 test('walks all six cards and saves each answer', async () => {

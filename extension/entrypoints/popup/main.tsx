@@ -187,11 +187,10 @@ function Panel() {
     setLanguage(which);
     await loadFor(which);
   };
-  // Reloading an installed extension is not a first install, so onboarding doesn't open by itself. This marks it
-  // not done for the language being learned (nothing else is lost) and opens it.
+  // Wipes everything stored and shows the popup as it is the first time someone clicks the icon: onboarding.
   const replayOnboarding = async () => {
-    await sendAction({ type: 'onboarding', answers: { done: false } }, language);
-    await browser.tabs.create({ url: browser.runtime.getURL('/onboarding.html#step=1') });
+    await browser.storage.local.clear();
+    location.href = location.pathname;
   };
   const exportLines = async () => {
     const tab = await activeTab();
@@ -238,7 +237,7 @@ function Panel() {
           <div class="row">
             <button data-testid="demo-progress" onClick={() => void loadDemo()}>Demo progress</button>
             <button data-testid="clear-progress" onClick={() => void clearProgress()}>Clear progress</button>
-            <button data-testid="replay-onboarding" onClick={() => void replayOnboarding()}>Replay onboarding</button>
+            <button data-testid="replay-onboarding" onClick={() => void replayOnboarding()}>Start over (like a new install)</button>
           </div>
           {demoNote && <small data-testid="demo-note">{demoNote}</small>}
           {exported && <small data-testid="exported">{exported}</small>}

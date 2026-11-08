@@ -249,7 +249,9 @@ export default defineBackground(() => {
   // First install of the tester build: open the welcome page. In development, reload stale tabs.
   browser.runtime.onInstalled.addListener(async ({ reason }) => {
     // The study build opens its consent page; the product opens onboarding.
-    if (reason === 'install') await browser.tabs.create({ url: browser.runtime.getURL(IS_TESTER ? '/welcome.html' : '/onboarding.html') });
+    // Only the study build opens a page on install (its consent page). The product's onboarding runs in the popup,
+    // the first time the icon is clicked: Chrome doesn't let an extension open its popup by itself.
+    if (reason === 'install' && IS_TESTER) await browser.tabs.create({ url: browser.runtime.getURL('/welcome.html') });
     if (import.meta.env.MODE === 'development' && reason === 'update') {
       const tabs = await browser.tabs.query({ url: 'https://www.netflix.com/*' });
       for (const tab of tabs) if (tab.id !== undefined) void browser.tabs.reload(tab.id);

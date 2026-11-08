@@ -817,8 +817,8 @@ test('the toolbar popup is the product popup, and the developer panel is at popu
   const id = new URL(worker.url()).host;
   const toolbar = await context.newPage();
   await toolbar.goto(`chrome-extension://${id}/popup.html`);
-  // A fresh install hasn't finished setup yet, so the popup offers to finish it. It is the product popup, not the panel.
-  await expect(toolbar.getByTestId('finish-setup')).toBeVisible();
+  // A fresh install hasn't done setup yet, so the first click shows onboarding. It is the product popup, not the panel.
+  await expect(toolbar.getByTestId('card-hook')).toBeVisible();
   await expect(toolbar.getByTestId('hour')).toHaveCount(0);
 
   const dev = await context.newPage();
@@ -854,8 +854,8 @@ test('the developer panel can fill the popup with a learner like the design, and
   await dev.getByTestId('clear-progress').click();
   await expect(dev.getByTestId('demo-note')).toContainText('Progress cleared');
   await popup.reload();
-  // With nothing saved, setup has not been done, so the popup is back to asking for it.
-  await expect(popup.getByTestId('finish-setup')).toBeVisible();
+  // With nothing saved, setup has not been done, so the popup is back to onboarding.
+  await expect(popup.getByTestId('card-hook')).toBeVisible();
   expect((await worker.evaluate(() => chrome.storage.local.get('progress:fr')))['progress:fr']).toBeUndefined();
 });
 
