@@ -47,7 +47,7 @@ export function demoProgress(now: number, language: Language = 'fr'): Progress {
   const words = WORDS[language];
   return {
     ...base,
-    onboarding: { language, levelId: 'few', startHour: 30, goalMin: 20, nudge: true, services: ['netflix', 'prime'], step: 7, done: true },
+    onboarding: { language, levelId: 'few', startHour: 30, goalMin: 20, nudge: true, services: ['netflix', 'prime'], step: 6, done: true },
     gems: 320,
     streak: { count: 12, lastDay: today },
     secsByDay: { [today]: 14 * 60 },

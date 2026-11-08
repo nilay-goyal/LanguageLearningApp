@@ -9,7 +9,7 @@ export interface SetupRow {
 }
 
 /** One row per card that asks something. Card 1 (the hook) asks nothing, so the rows start at card 2. */
-const ROWS = ['Language', 'Where you watch', 'Your level', 'Daily goal', 'Your path', 'Save your plan'];
+const ROWS = ['Language', 'Where you watch', 'Your level', 'Daily goal', 'Save your plan'];
 
 /**
  * The rows to show, ticked as far as the learner got. "Save your plan" is only there when accounts are on, and is
@@ -17,7 +17,7 @@ const ROWS = ['Language', 'Where you watch', 'Your level', 'Daily goal', 'Your p
  */
 export function setupRows(p: Progress, accounts: boolean, signedIn = false): SetupRow[] {
   const step = p.onboarding?.step ?? 0;
-  return ROWS.slice(0, accounts ? 6 : 5).map((label, i) => ({ label, done: accounts && i === 5 ? signedIn : step >= i + 2 }));
+  return ROWS.slice(0, accounts ? 5 : 4).map((label, i) => ({ label, done: accounts && i === 4 ? signedIn : step >= i + 2 }));
 }
 
 /** The card the button reopens: the first one not finished. */

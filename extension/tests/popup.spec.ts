@@ -162,13 +162,13 @@ test('before onboarding is finished the popup offers to finish it, not Home or H
   await expect(page.getByTestId('how-dialog')).toHaveCount(0);
   // Language, services and level are ticked; the goal and the path are not.
   const done = await page.locator('[data-testid^="finish-row-"]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-done')));
-  expect(done).toEqual(['true', 'true', 'true', 'false', 'false']);
-  await expect(page.getByTestId('finish-line')).toHaveText("You're part-way through setup. Two quick questions and it starts growing.");
+  expect(done).toEqual(['true', 'true', 'true', 'false']);
+  await expect(page.getByTestId('finish-line')).toHaveText("You're part-way through setup. One quick question and it starts growing.");
   await shot(page, 'finish-setup');
   // The button picks onboarding up again, right here in the popup, at the daily goal card.
   await page.getByTestId('finish-button').click();
   await expect(page.getByTestId('card-goal')).toBeVisible();
-  await expect(page.getByTestId('card-goal')).toContainText('5/6');
+  await expect(page.getByTestId('card-goal')).toContainText('5/5');
 });
 
 test('words: tap a word to flip it, wilting ones are dashed, and watering three words works', async () => {
@@ -416,7 +416,7 @@ test('languages: the chip opens the switcher, and switching to a new language se
   const stored = await worker.evaluate(() => chrome.storage.local.get(['activeLanguage', 'progress:es', 'progress:fr']));
   expect(stored.activeLanguage).toBe('es');
   // Goal and services carry over, the level is the new one, and it is not shown the intro again.
-  expect(stored['progress:es'].onboarding).toMatchObject({ language: 'es', levelId: 'basic', startHour: 80, goalMin: 20, services: ['netflix', 'prime'], step: 7, done: true });
+  expect(stored['progress:es'].onboarding).toMatchObject({ language: 'es', levelId: 'basic', startHour: 80, goalMin: 20, services: ['netflix', 'prime'], step: 6, done: true });
   expect(stored['progress:es'].seen.howItWorks).toBe(true);
   // French is kept as it was.
   expect(stored['progress:fr'].totalSecs).toBe(7 * 3600 + 20 * 60);
@@ -516,14 +516,12 @@ test('the first click on the icon starts onboarding inside the popup, and finish
   await page.getByTestId('level-next').click();
   await page.getByTestId('goal-30').click();
   await page.getByTestId('goal-next').click();
-  await expect(page.getByTestId('card-path')).toBeVisible();
-  await page.getByTestId('path-finish').click();
 
   // Setup is done: the popup is now the app, and "How it works" shows once.
   await expect(page.getByTestId('tab-home-card')).toBeVisible();
   await expect(page.getByTestId('how-dialog')).toBeVisible();
   const saved = (await getProgress()).onboarding!;
-  expect(saved).toMatchObject({ language: 'fr', levelId: 'basic', goalMin: 30, done: true, step: 7 });
+  expect(saved).toMatchObject({ language: 'fr', levelId: 'basic', goalMin: 30, done: true, step: 6 });
 });
 
 test('closing the popup part-way keeps the answers, and clicking the icon again offers to finish', async () => {

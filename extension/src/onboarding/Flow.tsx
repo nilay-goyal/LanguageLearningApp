@@ -1,4 +1,4 @@
-// The onboarding flow: six cards (seven with the sign-up card, which only builds with accounts on), one question
+// The onboarding flow: five cards (six with the sign-up card, which only builds with accounts on), one question
 // each. It runs inside the toolbar popup, the first time someone clicks the icon. Each answer is saved as you go, with
 // how far you got, so closing the popup part-way keeps what you picked and "Finish setting up" can pick it up at the
 // next card. Answers belong to the language chosen on the second card, and that language becomes the one being learned.
@@ -10,11 +10,11 @@ import type { ServiceId } from '../platforms/types';
 import { DEFAULT_GOAL_MIN, DEFAULT_SERVICES, loadActiveLanguage, loadProgress, sendAction } from '../progress';
 import type { Onboarding as OnboardingAnswers } from '../progress/types';
 import { COLOR } from '../ui';
-import { GoalCard, HookCard, LanguageCard, LevelCard, PathCard, ServicesCard, SignUpCard } from './cards';
+import { GoalCard, HookCard, LanguageCard, LevelCard, ServicesCard, SignUpCard } from './cards';
 import { LEVEL_START_HOURS } from './projection';
 
 /** The last card: the sign-up card exists only when accounts do. */
-export const LAST_CARD = ACCOUNTS_ENABLED ? 7 : 6;
+export const LAST_CARD = ACCOUNTS_ENABLED ? 6 : 5;
 
 export interface OnboardingFlowProps {
   /** The card to start on (1 to the last). */
@@ -31,7 +31,6 @@ export function OnboardingFlow({ startAt = 1, onFinished }: OnboardingFlowProps)
   const [minutes, setMinutes] = useState(DEFAULT_GOAL_MIN);
   const [nudge, setNudge] = useState(true);
   const [mode, setMode] = useState<'up' | 'in'>('up');
-  const [now] = useState(() => Date.now());
 
   // The page behind the cards is cream, so the rounded corners don't show another colour.
   useEffect(() => {
@@ -116,25 +115,13 @@ export function OnboardingFlow({ startAt = 1, onFinished }: OnboardingFlowProps)
           onBack={() => go(4)}
           onNext={() => {
             void save({ goalMin: minutes, nudge, step: 5 });
-            go(6);
-          }}
-        />
-      )}
-      {card === 6 && (
-        <PathCard
-          language={language}
-          levelId={levelId}
-          minutes={minutes}
-          now={now}
-          onBack={() => go(5)}
-          onNext={() => {
-            void save({ step: 6 });
-            if (ACCOUNTS_ENABLED) go(7);
+            // With accounts the next card asks them to sign in; without, that was the last question.
+            if (ACCOUNTS_ENABLED) go(6);
             else void finish();
           }}
         />
       )}
-      {card === 7 && ACCOUNTS_ENABLED && (
+      {card === 6 && ACCOUNTS_ENABLED && (
         <SignUpCard
           languageName={LANGUAGE_INFO[language].name}
           minutes={minutes}

@@ -67,9 +67,8 @@ test('onboarding ends with sign-up, and signing in finishes setup', async () => 
   await page.getByTestId('language-next').click();
   await page.getByTestId('services-next').click();
   await page.getByTestId('level-next').click();
+  // The daily goal leads straight to sign-up.
   await page.getByTestId('goal-next').click();
-  await expect(page.getByTestId('path-finish')).toHaveText('Save my plan');
-  await page.getByTestId('path-finish').click();
 
   // The sign-up card has no skip. It says "Save your plan" and flips to "Welcome back" for someone who has an account.
   const signup = page.getByTestId('card-signup');
@@ -89,7 +88,7 @@ test('onboarding ends with sign-up, and signing in finishes setup', async () => 
   await expect(page.getByTestId('tab-home-card')).toBeVisible();
   const s = await stored('account', 'progress:fr');
   expect(s.account).toMatchObject({ method: 'google', plan: 'free', trialEnds: null });
-  expect(s['progress:fr'].onboarding).toMatchObject({ done: true, step: 7 });
+  expect(s['progress:fr'].onboarding).toMatchObject({ done: true, step: 6 });
 });
 
 test('the popup asks for sign-in until someone has signed in', async () => {
@@ -98,7 +97,7 @@ test('the popup asks for sign-in until someone has signed in', async () => {
   await page.goto(url('popup.html'));
   await expect(page.getByTestId('finish-setup')).toBeVisible();
   const rows = await page.locator('[data-testid^="finish-row-"]').evaluateAll((r) => r.map((x) => [x.textContent ?? '', x.getAttribute('data-done')]));
-  expect(rows).toHaveLength(6);
+  expect(rows).toHaveLength(5);
   expect(rows.at(-1)![0]).toContain('Save your plan');
   expect(rows.at(-1)![1]).toBe('false');
   expect(rows.slice(0, -1).every(([, done]) => done === 'true')).toBe(true);

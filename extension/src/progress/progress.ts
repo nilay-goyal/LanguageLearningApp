@@ -13,8 +13,8 @@ import { itemById, startingOwned, syncUnlocks, tapAccessory, type TapResult } fr
 export const DEFAULT_GOAL_MIN = 20;
 /** The services ticked when the card first opens (V9Services). */
 export const DEFAULT_SERVICES: ServiceId[] = ['netflix', 'prime'];
-/** The cards in onboarding, counting the sign-up card. */
-export const ONBOARDING_CARDS = 7;
+/** The cards in onboarding: hook, language, services, level, goal, and the sign-up card. */
+export const ONBOARDING_CARDS = 6;
 export const SAVE_QUEST_TARGET = 5;
 export const CHECK_QUEST_TARGET = 3;
 export const QUEST_REWARDS: Record<QuestId, number> = { goal: 10, save: 5, check: 15 };

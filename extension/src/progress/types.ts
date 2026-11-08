@@ -17,7 +17,7 @@ export interface Onboarding {
   nudge: boolean;
   /** The streaming services they watch on. */
   services: ServiceId[];
-  /** How many cards they have finished: 0 to 7 (hook, language, services, level, goal, path, sign-up). */
+  /** How many cards they have finished: 0 to 6 (hook, language, services, level, goal, sign-up). */
   step: number;
   done: boolean;
 }

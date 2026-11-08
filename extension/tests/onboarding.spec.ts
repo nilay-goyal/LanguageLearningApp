@@ -97,20 +97,12 @@ test('walks all six cards and saves each answer', async () => {
   await expect(page.getByTestId('goal-nudge')).toHaveAttribute('aria-pressed', 'true');
   await page.getByTestId('goal-nudge').click();
   await shot(page, 'goal');
+  // The daily goal is the last question: with no sign-up (accounts are off here) it finishes setup.
   await page.getByTestId('goal-next').click();
-
-  await expect(card(page, 'path')).toBeVisible();
-  await expect(page.getByText("At 30 min a day, here's how much of an episode you'll follow.")).toBeVisible();
-  await expect(page.getByTestId('path-level')).toHaveText('Level 3 by tonight');
-  await shot(page, 'path');
-
-  const saved = await progress();
-  expect(saved.onboarding).toMatchObject({ language: 'fr', levelId: 'basic', startHour: 80, goalMin: 30, nudge: false, services: ['netflix', 'crave'], step: 5, done: false });
-  expect(saved.waitlist).toEqual(['it', 'ja']);
-
-  await page.getByTestId('path-finish').click();
   await expect.poll(() => page.isClosed(), { timeout: 5000 }).toBe(true);
-  expect((await progress()).onboarding).toMatchObject({ done: true, step: 7 });
+  const saved = await progress();
+  expect(saved.onboarding).toMatchObject({ language: 'fr', levelId: 'basic', startHour: 80, goalMin: 30, nudge: false, services: ['netflix', 'crave'], step: 6, done: true });
+  expect(saved.waitlist).toEqual(['it', 'ja']);
 });
 
 test('back goes to the earlier card and keeps the answers', async () => {
@@ -179,7 +171,6 @@ test('choosing Spanish: the cards speak Spanish, and the answers go to the Spani
   await page.getByTestId('level-next').click();
   await page.getByTestId('goal-30').click();
   await page.getByTestId('goal-next').click();
-  await page.getByTestId('path-finish').click();
   await expect.poll(() => page.isClosed(), { timeout: 5000 }).toBe(true);
 
   const stored = await worker.evaluate(() => chrome.storage.local.get(['activeLanguage', 'progress:es', 'progress:fr']));
@@ -204,15 +195,15 @@ test('a card can be asked for in the address, and the steps are saved so setup c
   const page = await context.newPage();
   await page.goto(`chrome-extension://${extensionId}/onboarding.html#step=4`);
   await expect(card(page, 'level')).toBeVisible();
-  await expect(card(page, 'level')).toContainText('4/6');
+  await expect(card(page, 'level')).toContainText('4/5');
   await page.getByTestId('level-next').click();
-  await expect(card(page, 'goal')).toContainText('5/6');
+  await expect(card(page, 'goal')).toContainText('5/5');
   await expect.poll(async () => (await progress())?.onboarding?.step).toBe(4);
   // A card past the last one is held at the last.
   const far = await context.newPage();
   await far.goto(`chrome-extension://${extensionId}/onboarding.html#step=9`);
-  await expect(card(far, 'path')).toBeVisible();
-  await expect(card(far, 'path')).toContainText('6/6');
+  await expect(card(far, 'goal')).toBeVisible();
+  await expect(card(far, 'goal')).toContainText('5/5');
 });
 
 test('the sign-up card is not in the flow while accounts are switched off', async () => {
@@ -222,7 +213,7 @@ test('the sign-up card is not in the flow while accounts are switched off', asyn
   await page.getByTestId('services-next').click();
   await page.getByTestId('level-next').click();
   await page.getByTestId('goal-next').click();
-  await expect(card(page, 'path')).toBeVisible();
-  await expect(card(page, 'signup')).toHaveCount(0);
-  await expect(page.getByTestId('path-finish')).toHaveText('Save my plan');
+  // No sign-up card: the goal card finishes setup.
+  await expect.poll(() => page.isClosed(), { timeout: 5000 }).toBe(true);
+  expect((await progress()).onboarding.done).toBe(true);
 });

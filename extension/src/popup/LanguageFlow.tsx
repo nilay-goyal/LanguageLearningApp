@@ -60,7 +60,7 @@ export function LanguageFlow({ language, progress, plan, onStartTrial, onClose, 
     const mine = progress.onboarding;
     // The goal, nudges and services carry over: only the level is new. The record starts with its own flower.
     await sendAction(
-      { type: 'onboarding', answers: { language: target, levelId, startHour: LEVEL_START_HOURS[levelId] ?? 0, goalMin: mine?.goalMin ?? DEFAULT_GOAL_MIN, nudge: mine?.nudge ?? true, services: mine?.services ?? DEFAULT_SERVICES, step: 7, done: true } },
+      { type: 'onboarding', answers: { language: target, levelId, startHour: LEVEL_START_HOURS[levelId] ?? 0, goalMin: mine?.goalMin ?? DEFAULT_GOAL_MIN, nudge: mine?.nudge ?? true, services: mine?.services ?? DEFAULT_SERVICES, step: 6, done: true } },
       target,
     );
     // The "How it works" pop-up was for their first language.

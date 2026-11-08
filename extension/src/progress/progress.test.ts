@@ -460,13 +460,13 @@ describe('onboarding steps and services', () => {
     p = setOnboarding(p, { levelId: 'basic', step: 4 }, NOV6);
     expect(p.onboarding!.step).toBe(5);
     p = setOnboarding(p, { done: true }, NOV6);
-    expect(p.onboarding).toMatchObject({ done: true, step: 7 });
+    expect(p.onboarding).toMatchObject({ done: true, step: 6 });
   });
 
   it('checks the new answers before they touch the record', () => {
     const send = (answers: object) => isAction({ type: 'onboarding', answers });
     expect(send({ step: 3, services: ['netflix', 'crave'] })).toBe(true);
-    expect(send({ step: 8 })).toBe(false);
+    expect(send({ step: 7 })).toBe(false);
     expect(send({ step: 1.5 })).toBe(false);
     expect(send({ services: ['netflix', 'hulu'] })).toBe(false);
     expect(send({ services: 'netflix' })).toBe(false);
@@ -475,7 +475,7 @@ describe('onboarding steps and services', () => {
 
   it('fills in steps and services on a record saved before they existed', () => {
     const old = { ...newProgress(NOV6), onboarding: { language: 'fr', levelId: 'few', startHour: 30, goalMin: 20, nudge: true, done: true } };
-    expect(normalise(old, NOV6).onboarding).toMatchObject({ step: 7, services: ['netflix', 'prime'] });
+    expect(normalise(old, NOV6).onboarding).toMatchObject({ step: 6, services: ['netflix', 'prime'] });
     const half = { ...newProgress(NOV6), onboarding: { language: 'fr', levelId: 'few', startHour: 30, goalMin: 20, nudge: true, done: false } };
     expect(normalise(half, NOV6).onboarding!.step).toBe(0);
   });

@@ -123,7 +123,7 @@ export function isAction(value: unknown): value is Action {
       return Array.isArray(a.results) && a.results.length <= 10 && a.results.every((r) => r && text(r.french) && text(r.english) && typeof r.gotIt === 'boolean');
     case 'onboarding': {
       const answers = a.answers as Record<string, unknown> | undefined;
-      return !!answers && typeof answers === 'object' && Object.keys(answers).every((k) => ['language', 'levelId', 'startHour', 'goalMin', 'nudge', 'done', 'services', 'step'].includes(k)) && (answers.step === undefined || (typeof answers.step === 'number' && Number.isInteger(answers.step) && answers.step >= 0 && answers.step <= 7)) && (answers.services === undefined || (Array.isArray(answers.services) && answers.services.length <= 4 && answers.services.every((s) => ['netflix', 'youtube', 'prime', 'crave'].includes(s as string))));
+      return !!answers && typeof answers === 'object' && Object.keys(answers).every((k) => ['language', 'levelId', 'startHour', 'goalMin', 'nudge', 'done', 'services', 'step'].includes(k)) && (answers.step === undefined || (typeof answers.step === 'number' && Number.isInteger(answers.step) && answers.step >= 0 && answers.step <= 6)) && (answers.services === undefined || (Array.isArray(answers.services) && answers.services.length <= 4 && answers.services.every((s) => ['netflix', 'youtube', 'prime', 'crave'].includes(s as string))));
     }
     case 'interest':
       return typeof a.language === 'string' && /^[a-z]{2,3}$/.test(a.language);

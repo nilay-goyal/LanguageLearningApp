@@ -43,9 +43,9 @@ interface Tone {
 const LIGHT_ON_COLOUR: Tone = { backBg: 'rgba(18,18,18,0.08)', stroke: COLOR.ink, track: 'rgba(18,18,18,0.12)', fill: COLOR.ink };
 
 /** How many cards there are. */
-export const CARD_COUNT = 6;
+export const CARD_COUNT = 5;
 
-/** Back button, a progress bar and "n/6". */
+/** Back button, a progress bar and "n/5". */
 export function TopBar({ step, total = CARD_COUNT, onBack, tone = LIGHT_ON_COLOUR }: { step: number; total?: number; onBack: () => void; tone?: Tone }) {
   return (
     <div style={css({ display: 'flex', alignItems: 'center', gap: 16, position: 'relative' })}>

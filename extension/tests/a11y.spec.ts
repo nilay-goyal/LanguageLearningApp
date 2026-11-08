@@ -73,8 +73,6 @@ test('onboarding cards have no accessibility violations', async () => {
   found.level = await scan(page);
   await page.getByTestId('level-next').click();
   found.goal = await scan(page);
-  await page.getByTestId('goal-next').click();
-  found.path = await scan(page);
   console.log('ONBOARDING', JSON.stringify(found, null, 1));
   for (const [card, violations] of Object.entries(found)) expect(violations, card).toEqual([]);
 });
