@@ -25,7 +25,10 @@ export default defineConfig({
         }
       }
       if (wxt.config.mode === 'development') return;
-      for (const name of ['gallery', 'options']) {
+      // What people never see: the gallery, the developer panel link, and (outside the study build) the study's own
+      // consent and check pages.
+      const left = STUDY_MODES.includes(wxt.config.mode) ? ['gallery', 'options'] : ['gallery', 'options', 'welcome', 'check'];
+      for (const name of left) {
         const at = infos.findIndex((entry) => entry.name === name);
         if (at >= 0) infos.splice(at, 1);
       }
@@ -38,7 +41,7 @@ export default defineConfig({
   }),
   manifest: ({ mode }) => ({
     name: mode === 'development' ? 'Subtitle Learning (dev)' : mode === 'tester' || mode === 'tester-test' ? 'Subtitle Learning (test)' : 'Subtitle Learning',
-    description: 'Learn French while you watch. Your subtitles change a little at a time.',
+    description: 'Learn a language while you watch. Your subtitles change a little at a time.',
     // No broad permissions: storage for progress, and access to the supported streaming sites and our own service only.
     permissions: ['storage'],
     action: { default_title: 'Subtitle Learning' },

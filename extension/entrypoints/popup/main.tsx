@@ -3,7 +3,7 @@ import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { WORDS_PER_HOUR } from '../../src/engine/constants';
 import { createState } from '../../src/engine/s6r';
-import { IS_TESTER } from '../../src/config';
+import { IS_DEV, IS_TESTER } from '../../src/config';
 import { ProductPopup } from '../../src/popup/ProductPopup';
 import { ACTIVE_LANGUAGE_KEY, LANGUAGE_INFO, LANGUAGES, type Language, learnerKey, progressKey } from '../../src/languages';
 import { demoProgress } from '../../src/progress/demo';
@@ -205,7 +205,7 @@ function Panel() {
       <div class="status" data-testid="status">{status}</div>
       <button class={enabled ? 'on' : ''} onClick={toggle}>{enabled ? 'On' : 'Off'}</button>
       {IS_TESTER && <TesterPanel />}
-      {import.meta.env.DEV && (
+      {IS_DEV && (
         <>
           <div>
             <div data-testid="hour">Learner at hour {hour.toFixed(1)} <small style={{ display: 'inline' }}>of 600</small></div>
@@ -252,5 +252,5 @@ function Panel() {
 
 // The study build keeps its panel. Everything else gets the product popup, except that the development
 // build also has the developer panel at popup.html?dev (right-click the icon, then Options).
-const showProduct = !IS_TESTER && !(import.meta.env.DEV && new URLSearchParams(location.search).has('dev'));
+const showProduct = !IS_TESTER && !(IS_DEV && new URLSearchParams(location.search).has('dev'));
 render(showProduct ? <ProductPopup /> : <Panel />, document.getElementById('app')!);

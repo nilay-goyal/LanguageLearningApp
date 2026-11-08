@@ -3,7 +3,7 @@
 // Netflix's captions come back.
 import { render } from 'preact';
 import { type LookupResponse, lengthBucket, paceBucket, type ReportRequest, type TelemetryEvent } from '../../../shared/protocol';
-import { IS_TESTER } from '../config';
+import { IS_DEV, IS_TESTER } from '../config';
 import { goalMinutes, minutesToday, streakNow, understoodDelta, understoodPct, wordKey } from '../progress/progress';
 import type { Progress } from '../progress/types';
 import {
@@ -41,11 +41,16 @@ import {
   EXPORT_LINES_MESSAGE,
   EXPOSURE_KEY,
   INVITE_KEY,
+  DEFAULT_PREFS,
   JUMP_KEY,
   type JumpRequest,
   LAST_ERROR_KEY,
   LOOKUP_MESSAGE,
+  normalisePrefs,
   PACE_KEY,
+  PACE_STEPS,
+  PREFS_KEY,
+  type Prefs,
   RELAX_TICKS_KEY,
   REPORT_MESSAGE,
   REPORTED_KEY,
@@ -80,7 +85,7 @@ const KNOW_KEY = 'k';
 /** After the pointer leaves a word or the card, the card waits this long, so the pointer can cross the gap. */
 const HOVER_GRACE_MS = 250;
 /** How quickly French is added: Easier and Harder step between these. */
-const PACES = [0.75, 1, 1.2];
+const PACES = PACE_STEPS;
 /** The hover card and caption colour are the product's. The study build keeps its plain tint and no hover. */
 const PRODUCT = !IS_TESTER;
 /** Press this key while French is on screen to report it as wrong. */
@@ -100,7 +105,7 @@ const MIN_FEEDBACK_SECS = FAST_TEST ? 5 : 600;
 const MIN_EPISODE_SECS = FAST_TEST ? 5 : 120;
 const END_WINDOW_SECS = 25;
 /** The product's end card needs this much watching first. The test builds and development use a few seconds. */
-const MIN_END_CARD_SECS = FAST_TEST || import.meta.env.DEV ? 5 : 300;
+const MIN_END_CARD_SECS = FAST_TEST || IS_DEV ? 5 : 300;
 /** The subtitle prompt waits for the video to have played this long with no subtitle file seen. */
 const PROMPT_AFTER_SECS = FAST_TEST ? 3 : 8;
 /** After "They're on", how long before the prompt looks again. */
@@ -109,7 +114,7 @@ const PROMPT_RECHECK_MS = FAST_TEST ? 2000 : 6000;
 const END_CARD_MS = 45_000;
 
 const log = (...args: unknown[]) => {
-  if (import.meta.env.DEV) console.debug('[subtitle-learning]', ...args);
+  if (IS_DEV) console.debug('[subtitle-learning]', ...args);
 };
 
 export class CaptionController {
@@ -184,6 +189,8 @@ export class CaptionController {
   private toastUntil = 0;
   private feedback: { stage: FeedbackStage; until: number; enjoy: 1 | 2 | 3 | 4 | 5 | null } | null = null;
   private feedbackDone = false;
+  /** What the learner chose in Settings. */
+  private prefs: Prefs = DEFAULT_PREFS;
   /** "Not now" or "They're on" was pressed: the subtitle prompt stays away until then (ms on the page clock), or for the episode. */
   private promptQuietUntil = 0;
   /** English subtitles have been seen on this service, so the prompt never comes back. */
@@ -224,6 +231,11 @@ export class CaptionController {
       if (changes[SETUP_KEY] || changes[INVITE_KEY]) void this.refreshSetup();
       if (changes[ACTIVE_LANGUAGE_KEY]) void this.switchLanguage(changes[ACTIVE_LANGUAGE_KEY].newValue);
       if (changes[PACE_KEY] && this.session) this.session.pace = Number(changes[PACE_KEY].newValue) || 1;
+      if (changes[PREFS_KEY]) {
+        this.prefs = normalisePrefs(changes[PREFS_KEY].newValue);
+        if (this.session) this.session.autoMix = this.prefs.autoMix;
+        this.lastKey = '';
+      }
       if (changes[RELAX_TICKS_KEY] && this.session) this.session.relaxTicks = changes[RELAX_TICKS_KEY].newValue === true;
       const jump = changes[JUMP_KEY]?.newValue as JumpRequest | undefined;
       if (jump) this.session?.jump(jump.hour, jump.reset, this.watchedVideo?.currentTime ?? 0);
@@ -260,8 +272,9 @@ export class CaptionController {
     const learner = learnerKey(language);
     const record = progressKey(language);
     const seenKey = `englishSeen:${this.adapter.id}`;
-    const stored = await browser.storage.local.get([learner, LEGACY_LEARNER_KEY, record, LEGACY_PROGRESS_KEY, PACE_KEY, RELAX_TICKS_KEY, EXPOSURE_KEY, REPORTED_KEY, SETUP_KEY, seenKey]);
+    const stored = await browser.storage.local.get([learner, LEGACY_LEARNER_KEY, record, LEGACY_PROGRESS_KEY, PACE_KEY, RELAX_TICKS_KEY, EXPOSURE_KEY, REPORTED_KEY, SETUP_KEY, seenKey, PREFS_KEY]);
     this.englishSeen = stored[seenKey] === true;
+    this.prefs = normalisePrefs(stored[PREFS_KEY]);
     // Data saved before there were two languages is French. The background moves it, but a page can start first.
     const savedLearner = stored[learner] ?? (language === 'fr' ? stored[LEGACY_LEARNER_KEY] : undefined);
     const savedProgress = stored[record] ?? (language === 'fr' ? stored[LEGACY_PROGRESS_KEY] : undefined);
@@ -278,6 +291,7 @@ export class CaptionController {
       language,
     );
     session.pace = Number(stored[PACE_KEY]) || 1;
+    session.autoMix = this.prefs.autoMix;
     session.relaxTicks = stored[RELAX_TICKS_KEY] === true;
     // A tester starts at the level chosen on the welcome page, unless they have already begun.
     const setup = stored[SETUP_KEY] as { startHour?: number } | undefined;
@@ -632,7 +646,7 @@ export class CaptionController {
     }
     const video = this.watchedVideo;
     // Only a pause we caused is undone afterwards. If the viewer had paused, it stays paused.
-    const weWillPause = !!video && !video.paused;
+    const weWillPause = this.prefs.pauseOnHover && !!video && !video.paused;
     if (weWillPause) video.pause();
     this.hover = { unit, anchor, paused: this.hover?.paused || weWillPause, saved: !!this.progress?.saved.some((w) => wordKey(w) === wordKey(unit)) };
     void this.fetchLookup(unit);
@@ -908,7 +922,7 @@ export class CaptionController {
     if (event.source !== window) return;
     const data = event.data;
     try {
-      if (import.meta.env.DEV && (data as { type?: string })?.type === DEV_COMMAND_MESSAGE) {
+      if (IS_DEV && (data as { type?: string })?.type === DEV_COMMAND_MESSAGE) {
         const command = data as unknown as { action: string; hour?: number };
         if (command.action === 'export') this.exportLines();
         if (command.action === 'jump' && this.session) {
@@ -1114,7 +1128,7 @@ export class CaptionController {
   private draw(): void {
     // After the extension is reloaded, this copy of the code can no longer use its APIs.
     if (!browser.runtime?.id) throw new Error('extension was reloaded; reload this tab');
-    if (import.meta.env.DEV && document.documentElement.dataset.subtitleLearningFail) throw new Error('forced failure');
+    if (IS_DEV && document.documentElement.dataset.subtitleLearningFail) throw new Error('forced failure');
     if (this.watchedVideo === null) this.measure();
     const video = this.watchedVideo;
     if (!video?.isConnected || !this.adapter.isWatchPage() || this.passthrough || this.adapter.adPlaying()) {
@@ -1130,7 +1144,7 @@ export class CaptionController {
     const settling = video.seeking || performance.now() < this.settleUntil;
     const active = this.store.activeAt(t);
     const source = chooseSource(active, this.nativeText, settling);
-    const debug = import.meta.env.DEV ? this.debugLabel(source, t) : undefined;
+    const debug = IS_DEV ? this.debugLabel(source, t) : undefined;
     const shown = active.map((cue) => ({ ...cue, lines: this.displayLines(cue) }));
     this.noteFrench(video.paused);
 
@@ -1140,7 +1154,7 @@ export class CaptionController {
 
     const blocks = buildBlocks(source, shown, this.nativeText, this.nativePlacement, this.bottomOffset);
     render(
-      <Caption blocks={blocks} box={this.box} style={this.style} debug={debug} toast={this.toast ?? undefined} feedback={this.feedbackProps()} subtitlePrompt={this.subtitlePromptProps()} product={PRODUCT} hover={this.hoverProps()} endCard={this.endCardProps()} onWord={PRODUCT ? this.onWord : undefined} onWordLeave={this.onWordLeave} />,
+      <Caption blocks={blocks} box={this.box} style={this.style} debug={debug} toast={this.toast ?? undefined} feedback={this.feedbackProps()} subtitlePrompt={this.subtitlePromptProps()} tint={this.prefs.tint} product={PRODUCT} hover={this.hoverProps()} endCard={this.endCardProps()} onWord={PRODUCT ? this.onWord : undefined} onWordLeave={this.onWordLeave} />,
       this.mount,
     );
 

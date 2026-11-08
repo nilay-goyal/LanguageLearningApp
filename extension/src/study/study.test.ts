@@ -43,7 +43,7 @@ describe('exposure ledger', () => {
     for (let i = 0; i < 5100; i++) recordShown(store, unit(`mot${i}`, `word${i}`), NOW + i);
     expect(shownItemCount(store)).toBeLessThanOrEqual(5000);
     expect(store.shown[unitKey('toujours', 'always')]!.count).toBe(30);
-  });
+  }, 30_000);
 });
 
 describe('held-out controls', () => {

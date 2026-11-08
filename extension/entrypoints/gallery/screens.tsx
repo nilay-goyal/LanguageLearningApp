@@ -14,6 +14,8 @@ import { Journey } from '../../src/popup/Journey';
 import { type LanguageRow, LanguageSwitcher, SwitchDialog } from '../../src/popup/Languages';
 import { Milestone } from '../../src/popup/Milestone';
 import { AddLanguage, ProSheet } from '../../src/popup/ProSheet';
+import { Settings } from '../../src/popup/Settings';
+import { signInStandIn, startTrial } from '../../src/account';
 import { WordList, type WordsView } from '../../src/popup/WordList';
 import { COLOR, css, FONT, WavyNav } from '../../src/ui';
 
@@ -35,7 +37,7 @@ function OverHome({ children }: { children: preact.ComponentChildren }) {
   return (
     <>
       <div aria-hidden="true" style={css({ position: 'absolute', inset: 0, pointerEvents: 'none' })}>
-        <Home progress={p} languageName="French" serviceName="Netflix" now={NOW} enabled onToggle={noop} onHow={noop} onWardrobe={noop} onResume={noop} onLanguage={noop} />
+        <Home progress={p} languageName="French" serviceName="Netflix" now={NOW} enabled onToggle={noop} onSettings={noop} onWardrobe={noop} onResume={noop} onLanguage={noop} />
         <WavyNav active="home" onSelect={noop} questsLeft={2} />
       </div>
       {children}
@@ -75,6 +77,8 @@ export function Screens() {
       <Frame title="Onboarding 5 Goal"><GoalCard minutes={minutes} nudge={nudge} onMinutes={setMinutes} onNudge={setNudge} onBack={noop} onNext={noop} /></Frame>
       <Frame title="Onboarding 6 Path"><PathCard language={language} levelId={level} minutes={minutes} now={NOW} onBack={noop} onNext={noop} /></Frame>
       <Frame title="Sign up (off until accounts)"><SignUpCard languageName={LANGUAGE_INFO[language].name} minutes={minutes} mode={mode} onMode={setMode} onContinue={noop} /></Frame>
+      <Frame title="Settings"><Settings progress={demo} language="fr" accountsOn account={signInStandIn('google', NOW)} now={NOW} version="0.7.0" onBack={noop} onLanguage={noop} onHow={noop} onGetPro={noop} onLeavePro={noop} onSignOut={noop} onDelete={noop} /></Frame>
+      <Frame title="Settings (Pro, in the free week)"><Settings progress={demo} language="fr" accountsOn account={startTrial(signInStandIn('google', NOW), NOW)} now={NOW} version="0.7.0" onBack={noop} onLanguage={noop} onHow={noop} onGetPro={noop} onLeavePro={noop} onSignOut={noop} onDelete={noop} /></Frame>
       <Frame title="Finish setting up"><FinishSetup progress={half} accounts={false} onFinish={noop} /></Frame>
       <Frame title="Language switcher (free)"><OverHome><LanguageSwitcher rows={ROWS.slice(0, 1)} accounts={false} free canSwitch onPick={noop} onDone={noop} onAdd={noop} onSwitch={noop} /></OverHome></Frame>
       <Frame title="Language switcher (Pro plan)"><OverHome><LanguageSwitcher rows={ROWS} accounts free={false} canSwitch onPick={noop} onDone={noop} onAdd={noop} onSwitch={noop} /></OverHome></Frame>

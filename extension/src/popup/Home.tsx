@@ -17,14 +17,15 @@ export interface HomeProps {
   now: number;
   enabled: boolean;
   onToggle: () => void;
-  onHow: () => void;
+  /** The settings button was pressed. "How it works" is in Settings, under Help. */
+  onSettings: () => void;
   onWardrobe: () => void;
   onResume: () => void;
   /** The language chip was pressed: open the language switcher. */
   onLanguage: () => void;
 }
 
-export function Home({ progress: p, languageName, serviceName, now, enabled, onToggle, onHow, onWardrobe, onResume, onLanguage }: HomeProps) {
+export function Home({ progress: p, languageName, serviceName, now, enabled, onToggle, onSettings, onWardrobe, onResume, onLanguage }: HomeProps) {
   const level = levelInfo(p.totalSecs);
   const goal = goalMinutes(p);
   const minutes = minutesToday(p, now);
@@ -77,12 +78,16 @@ export function Home({ progress: p, languageName, serviceName, now, enabled, onT
         </button>
         <button
           type="button"
-          data-testid="how-button"
-          aria-label="How it works"
-          onClick={onHow}
-          style={css({ width: 36, height: 36, borderRadius: '50%', border: `1.5px solid ${COLOR.ink}`, background: 'transparent', color: COLOR.ink, fontFamily: FONT.display, fontSize: 17, fontWeight: 600, padding: 0, cursor: 'pointer', lineHeight: 1 })}
+          className="b"
+          data-testid="settings-button"
+          aria-label="Settings"
+          onClick={onSettings}
+          style={css({ width: 36, height: 36, borderRadius: '50%', border: `1.5px solid ${COLOR.ink}`, background: 'transparent', color: COLOR.ink, padding: 0, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' })}
         >
-          ?
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+            <g stroke={COLOR.ink} stroke-width="1.7" stroke-linecap="round"><path d="M2 5h14M2 9h14M2 13h14" /></g>
+            <g fill={COLOR.sun} stroke={COLOR.ink} stroke-width="1.7"><circle cx="6" cy="5" r="2" /><circle cx="12" cy="9" r="2" /><circle cx="7" cy="13" r="2" /></g>
+          </svg>
         </button>
         <span style={css({ flex: 1 })} />
         <GemChip gems={p.gems} onClick={onWardrobe} />

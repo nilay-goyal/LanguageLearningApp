@@ -6,6 +6,8 @@ export const isEnabledValue = (value: unknown) => value !== false;
 
 /** Multiplies target density: 0.75 gentle, 1 balanced, 1.2 immersive. */
 export const PACE_KEY = 'pace';
+/** The three paces: gentler, as designed, and more. The end-of-episode rating and Settings both move between them. */
+export const PACE_STEPS = [0.75, 1, 1.2];
 /** Skip the tick gate, for test stages (see EngineOptions.ignoreTicks). */
 export const RELAX_TICKS_KEY = 'relaxTicks';
 /** A request from the dev panel to move the learner: { hour, reset, nonce }. */
@@ -74,3 +76,41 @@ export const DELETE_MESSAGE = 'subtitle-learning:delete';
 export const PROGRESS_MESSAGE = 'subtitle-learning:progress';
 /** The Netflix tab asks the background script for a word's meaning (the hover card). */
 export const LOOKUP_MESSAGE = 'subtitle-learning:lookup';
+
+// ---- Preferences (the Settings screen) ----
+/** What the learner has chosen in Settings, kept on this computer. */
+export const PREFS_KEY = 'prefs';
+
+export interface Prefs {
+  /** Pause the video while a word's card is open. */
+  pauseOnHover: boolean;
+  /** Show the translated words in a warm tint, so they stand out. */
+  tint: boolean;
+  /** The share of words that switch goes up by itself as more words are known. Off: it stays where it is. */
+  autoMix: boolean;
+}
+
+export const DEFAULT_PREFS: Prefs = { pauseOnHover: true, tint: true, autoMix: true };
+
+/** Reads whatever was stored, keeping only what is a proper choice. */
+export function normalisePrefs(value: unknown): Prefs {
+  const v = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
+  const pick = (key: keyof Prefs) => (typeof v[key] === 'boolean' ? (v[key] as boolean) : DEFAULT_PREFS[key]);
+  return { pauseOnHover: pick('pauseOnHover'), tint: pick('tint'), autoMix: pick('autoMix') };
+}
+
+export async function loadPrefs(): Promise<Prefs> {
+  return normalisePrefs((await browser.storage.local.get(PREFS_KEY))[PREFS_KEY]);
+}
+
+export const savePrefs = (prefs: Prefs): Promise<void> => browser.storage.local.set({ [PREFS_KEY]: prefs });
+
+/** Calls back with the preferences now and each time they change. Returns a function that stops listening. */
+export function watchPrefs(callback: (prefs: Prefs) => void): () => void {
+  void loadPrefs().then(callback);
+  const listener = (changes: Record<string, { newValue?: unknown }>, area: string) => {
+    if (area === 'local' && changes[PREFS_KEY]) callback(normalisePrefs(changes[PREFS_KEY].newValue));
+  };
+  browser.storage.onChanged.addListener(listener);
+  return () => browser.storage.onChanged.removeListener(listener);
+}

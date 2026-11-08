@@ -17,6 +17,7 @@ import {
 } from '../src/languages';
 import { type Action, type ActionResult, isAction } from '../src/progress/actions';
 import { applyShared, type Records } from '../src/progress/shared';
+import { loadAccount, planOf } from '../src/account';
 import { normalise } from '../src/progress/storage';
 import {
   API_OVERRIDE_KEY,
@@ -187,7 +188,9 @@ async function applyProgress(action: Action, requested?: unknown): Promise<Actio
     const records: Records = {};
     for (const lang of LANGUAGES) if (stored[progressKey(lang)] !== undefined) records[lang] = normalise(stored[progressKey(lang)], now);
     // The streak is shared by every language, so it is carried between their records.
-    const { writes, result } = applyShared(records, language, normalise(undefined, now), action, now);
+    // The plan: Pro lifts the free limits. It comes from the account, which is kept on this computer for now.
+    const plan = planOf(await loadAccount());
+    const { writes, result } = applyShared(records, language, normalise(undefined, now), action, now, plan);
     await browser.storage.local.set(Object.fromEntries(Object.entries(writes).map(([lang, record]) => [progressKey(lang as Language), record])));
     return result;
   });

@@ -1,9 +1,11 @@
-// Changing language from the popup: the switcher, "Switch to Spanish?", the level card for a language that is
-// new to them, and (with accounts, Phase 6) the Pro sheet and "Add a language". It opens over Home from the
-// language chip and closes itself when a language has been chosen. Switching keeps the old language's level,
-// words and flower: each language has its own record, so nothing is deleted.
+// Changing language from the popup: the switcher, the list of languages to pick from (every language is listed, the
+// ones that aren't ready yet are greyed out and say "Soon"), "Switch to Spanish?", the level card for a language that
+// is new to them, and (with accounts) the Pro sheet. It opens over Home from the language chip, and closes itself
+// when a language has been chosen. Switching keeps the old language's level, words and flower: each language has its
+// own record, so nothing is deleted.
 import { useEffect, useState } from 'preact/hooks';
-import { ACCOUNTS_ENABLED, PLAN } from '../config';
+import type { Plan } from '../account';
+import { ACCOUNTS_ENABLED } from '../config';
 import { ACTIVE_LANGUAGE_KEY, LANGUAGE_INFO, LANGUAGES as CODES, type Language } from '../languages';
 import { LevelCard } from '../onboarding/cards';
 import { LEVEL_START_HOURS } from '../onboarding/projection';
@@ -11,15 +13,28 @@ import { DEFAULT_GOAL_MIN, DEFAULT_SERVICES, isStarted, knownNow, languageSummar
 import { AddLanguage, ProSheet } from './ProSheet';
 import { type LanguageRow, LanguageSwitcher, SwitchDialog } from './Languages';
 
-type View = 'switcher' | 'switch' | 'pro' | 'add' | 'level';
+type View = 'switcher' | 'pick' | 'switch' | 'pro' | 'level';
+/** Why the list of languages is open: to add one beside the others (Pro), or to move to a different one. */
+type PickMode = 'add' | 'switch';
 
-export function LanguageFlow({ language, progress, onClose }: { language: Language; progress: Progress; onClose: () => void }) {
-  const [view, setView] = useState<View>('switcher');
+export interface LanguageFlowProps {
+  language: Language;
+  progress: Progress;
+  plan: Plan;
+  /** Start the free week (a stand-in until billing exists). */
+  onStartTrial: () => Promise<void>;
+  onClose: () => void;
+  /** Open on the list of languages to pick from, instead of the switcher (from Settings). */
+  startAt?: 'switcher' | 'pick';
+}
+
+export function LanguageFlow({ language, progress, plan, onStartTrial, onClose, startAt = 'switcher' }: LanguageFlowProps) {
+  const [view, setView] = useState<View>(startAt);
+  const [mode, setMode] = useState<PickMode>('switch');
   const [records, setRecords] = useState<Partial<Record<Language, Progress>>>({});
   const other = CODES.find((l) => l !== language) ?? language;
   const [target, setTarget] = useState<Language>(other);
   const [levelId, setLevelId] = useState('few');
-  const [cameFrom, setCameFrom] = useState<'switch' | 'add'>('switch');
 
   useEffect(() => {
     void Promise.all(CODES.map(async (l) => [l, await loadProgress(l)] as const)).then((all) => setRecords(Object.fromEntries(all)));
@@ -35,9 +50,8 @@ export function LanguageFlow({ language, progress, onClose }: { language: Langua
   };
 
   /** A language they already set up just comes back; a new one needs its level first. */
-  const go = (l: Language, from: 'switch' | 'add') => {
+  const go = (l: Language) => {
     setTarget(l);
-    setCameFrom(from);
     if (started(l)) void activate(l);
     else setView('level');
   };
@@ -59,32 +73,43 @@ export function LanguageFlow({ language, progress, onClose }: { language: Langua
     const rec = recordOf(l);
     return { code: l, short: info.short, name: info.name, meta: rec ? languageSummary(rec).text : '', color: info.color, active: l === language };
   });
-  const free = PLAN === 'free';
+  const free = plan !== 'pro';
   const switchTarget = CODES.find((l) => l !== language);
+
+  const openPick = (next: PickMode) => {
+    setMode(next);
+    setTarget(CODES.find((l) => l !== language && !started(l)) ?? switchTarget ?? language);
+    setView('pick');
+  };
 
   if (view === 'level') {
     return (
-      <div style={{ position: 'absolute', inset: '0' }}>
+      <div style={{ position: 'absolute', inset: '0', zIndex: 6 }}>
         <LevelCard
           language={target}
           picked={levelId}
           onPick={setLevelId}
           bar={{ step: 2, total: 2 }}
           cta={`Start ${LANGUAGE_INFO[target].name}`}
-          onBack={() => setView(cameFrom === 'add' ? 'add' : 'switch')}
+          onBack={() => setView('pick')}
           onNext={() => void finishNewLanguage()}
         />
       </div>
     );
   }
-  if (view === 'add' && ACCOUNTS_ENABLED) {
+  if (view === 'pick') {
     return (
       <AddLanguage
+        mode={mode}
         learning={CODES.filter(started)}
         picked={target}
         onPick={(code) => setTarget(code as Language)}
-        onBack={() => setView('switcher')}
-        onNext={() => go(target, 'add')}
+        onBack={() => (startAt === 'pick' ? onClose() : setView('switcher'))}
+        onNext={() => {
+          // Moving to a language on the free plan asks first; adding one beside the others (Pro) just does it.
+          if (mode === 'switch') setView('switch');
+          else go(target);
+        }}
       />
     );
   }
@@ -101,34 +126,28 @@ export function LanguageFlow({ language, progress, onClose }: { language: Langua
         onDone={onClose}
         onAdd={() => {
           if (free) setView('pro');
-          else {
-            setTarget(switchTarget ?? language);
-            setView('add');
-          }
+          else openPick('add');
         }}
-        onSwitch={() => {
-          if (switchTarget) setTarget(switchTarget);
-          setView('switch');
-        }}
+        onSwitch={() => openPick('switch')}
       />
       {view === 'switch' && (
         <SwitchDialog
           from={fromRow}
           to={{ name: LANGUAGE_INFO[target].name, short: LANGUAGE_INFO[target].short, color: LANGUAGE_INFO[target].color }}
           accounts={ACCOUNTS_ENABLED}
-          onSwitch={() => go(target, 'switch')}
+          onSwitch={() => go(target)}
           onPro={() => setView('pro')}
-          onCancel={() => setView('switcher')}
+          onCancel={() => setView('pick')}
         />
       )}
       {view === 'pro' && ACCOUNTS_ENABLED && (
         <ProSheet
           onClose={() => setView('switcher')}
-          onStart={() => {
-            setTarget(switchTarget ?? language);
-            setView('add');
+          onStart={async () => {
+            await onStartTrial();
+            openPick('add');
           }}
-          onSwitch={() => setView('switch')}
+          onSwitch={() => openPick('switch')}
         />
       )}
     </>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyShared } from './shared';
+import { CATALOG } from './wardrobe';
+import { applyShared, withPlan } from './shared';
 import { addWatch, newProgress } from './progress';
 import { mergeStreaks } from './streak';
 import { languageSummary, isStarted } from './summary';
@@ -57,5 +58,27 @@ describe('language summaries', () => {
   it('counts a language as started once its onboarding is done', () => {
     expect(isStarted(newProgress(NOV6))).toBe(false);
     expect(isStarted({ ...newProgress(NOV6), onboarding: { language: 'es', levelId: 'few', startHour: 30, goalMin: 20, nudge: true, services: [], step: 7, done: true } })).toBe(true);
+  });
+});
+
+describe('what the plan allows', () => {
+  const rich: Progress = { ...newProgress(NOV6), streak: { count: 9, lastDay: dayKey(NOV6), freezes: 5 } };
+
+  it('the free plan holds at most 2 streak freezes, Pro holds up to 5', () => {
+    expect(withPlan(rich, 'free').streak.freezes).toBe(2);
+    expect(withPlan(rich, 'pro').streak.freezes).toBe(5);
+    expect(withPlan({ ...rich, streak: { ...rich.streak, freezes: 1 } }, 'free').streak.freezes).toBe(1);
+  });
+
+  it('Pro has every wardrobe item, the free plan only what it has earned', () => {
+    expect(withPlan(rich, 'free').owned).toEqual(['beret']);
+    expect(withPlan(rich, 'pro').owned.sort()).toEqual(CATALOG.map((i) => i.id).sort());
+  });
+
+  it('applies the plan when an action is saved', () => {
+    const { writes } = applyShared({ fr: rich }, 'fr', newProgress(NOV6), { type: 'watch', secs: 60 }, NOV6, 'free');
+    expect(writes.fr!.streak.freezes).toBe(2);
+    const pro = applyShared({ fr: rich }, 'fr', newProgress(NOV6), { type: 'watch', secs: 60 }, NOV6, 'pro');
+    expect(pro.writes.fr!.owned).toHaveLength(CATALOG.length);
   });
 });

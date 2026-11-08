@@ -161,9 +161,14 @@ test('the new popup screens have no accessibility violations', async () => {
   await page.getByTestId('view-list').click();
   found.wordList = await scan(page);
   await page.getByTestId('tab-home').click();
+  await page.getByTestId('settings-button').click();
+  found.settings = await scan(page);
+  await page.getByTestId('settings-back').click();
   await page.getByTestId('language-chip').click();
   found.switcher = await scan(page);
   await page.getByTestId('switcher-switch').click();
+  found.pickLanguage = await scan(page);
+  await page.getByTestId('add-next').click();
   found.switchDialog = await scan(page);
   await page.getByTestId('switch-confirm').click();
   found.levelSpanish = await scan(page);

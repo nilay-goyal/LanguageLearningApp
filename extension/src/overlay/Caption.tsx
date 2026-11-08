@@ -47,6 +47,8 @@ export interface CaptionProps {
   feedback?: { stage: FeedbackStage; onEnjoy(value: 1 | 2 | 3 | 4 | 5): void; onFollow(value: 'yes' | 'mostly' | 'no'): void } | null;
   /** "Turn on English subtitles", on services where the viewer has to. */
   subtitlePrompt?: SubtitlePromptProps | null;
+  /** Show the translated words in a warm tint (the default). Off, they look like the rest of the caption. */
+  tint?: boolean;
 }
 
 export const CAPTION_CSS = `
@@ -66,6 +68,7 @@ export const CAPTION_CSS = `
 .line { white-space: pre-wrap; text-wrap: balance; }
 .l2 { color: #f2e3be; }
 .product .l2 { color: #ffe04a; }
+.product.plain .l2 { color: inherit; }
 .word { pointer-events: auto; cursor: pointer; }
 .product .word.active { color: #dccbff; border-bottom: 3px solid #b66bec; padding: 0 2px; }
 .reveal { display: block; font-size: 0.72em; opacity: 0.8; margin-top: 0.15em; }
@@ -90,11 +93,11 @@ export const CAPTION_CSS = `
 ${FEEDBACK_CSS}
 `;
 
-export function Caption({ blocks, box, style, debug, toast, feedback, subtitlePrompt, product, hover, endCard, onWord, onWordLeave }: CaptionProps) {
+export function Caption({ blocks, box, style, debug, toast, feedback, subtitlePrompt, tint, product, hover, endCard, onWord, onWordLeave }: CaptionProps) {
   const fontSize = `${Math.min(72, Math.max(14, box.height * style.fontRatio))}px`;
   const active = hover ? unitKey(hover.state.unit) : null;
   return (
-    <div class={product ? 'layer product' : 'layer'} style={{ left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` }}>
+    <div class={`${product ? 'layer product' : 'layer'}${tint === false ? ' plain' : ''}`} style={{ left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` }}>
       {blocks.map((block, b) => (
         <div
           class="block"

@@ -39,8 +39,9 @@ export const emptyMilestones = (): Milestones => ({ pending: [], done: [] });
 
 /** Gems for each kind of milestone. */
 export const MILESTONE_GEMS = { words100: 50, level: 0, stage: 100 } as const;
-/** The most streak freezes held on the free plan. */
+/** The most streak freezes held: 2 on the free plan, 5 on Pro. */
 export const FREEZE_CAP = 2;
+export const FREEZE_CAP_PRO = 5;
 export const STREAK_MILESTONE = 7;
 export const WORDS_MILESTONE = 100;
 
@@ -67,7 +68,8 @@ export function streakAlive(s: Streak, today: string): boolean {
 /** A 7-day streak gives a freeze, up to the most that can be held. */
 export function noteStreak(p: Progress, before: Streak): Progress {
   if (p.streak.count !== STREAK_MILESTONE || before.count === STREAK_MILESTONE) return p;
-  const freezes = Math.min(FREEZE_CAP, (p.streak.freezes ?? 0) + 1);
+  // Earned up to the most anyone can hold; the free plan's lower limit is applied when the record is saved.
+  const freezes = Math.min(FREEZE_CAP_PRO, (p.streak.freezes ?? 0) + 1);
   return push({ ...p, streak: { ...p.streak, freezes } }, { kind: 'streak7' });
 }
 

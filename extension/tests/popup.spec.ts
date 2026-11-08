@@ -144,7 +144,9 @@ test('how it works: shows once after onboarding, can be reopened with the ? butt
   await page.reload();
   await expect(page.getByTestId('tab-home-card')).toBeVisible();
   await expect(dialog).toBeHidden();
-  await page.getByTestId('how-button').click();
+  // "How it works" lives in Settings, under Help.
+  await page.getByTestId('settings-button').click();
+  await page.getByTestId('settings-how').click();
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
@@ -386,6 +388,19 @@ test('languages: the chip opens the switcher, and switching to a new language se
   await shot(page, 'language-switcher');
 
   await page.getByTestId('switcher-switch').click();
+  // Every language is listed: French is the one being learned, Spanish can be picked, the rest are greyed out.
+  await expect(page.getByTestId('add-language')).toContainText('Switch language');
+  await expect(page.getByTestId('add-fr')).toContainText('Already learning');
+  await expect(page.getByTestId('add-es')).toHaveAttribute('aria-pressed', 'true');
+  for (const code of ['ja', 'it', 'ko', 'de', 'pt', 'hi']) {
+    await expect(page.getByTestId(`add-${code}`)).toContainText('Soon');
+    await expect(page.getByTestId(`add-${code}`)).toHaveAttribute('aria-disabled', 'true');
+  }
+  // A language that isn't ready can't be picked.
+  await page.getByTestId('add-ja').click({ force: true });
+  await expect(page.getByTestId('add-es')).toHaveAttribute('aria-pressed', 'true');
+  await shot(page, 'pick-language');
+  await page.getByTestId('add-next').click();
   await expect(page.getByTestId('switch-dialog')).toContainText('Switch to Spanish?');
   await expect(page.getByTestId('switch-dialog')).toContainText('Your French level, 342 words and flower are saved, so you can switch back whenever you like.');
   await expect(page.getByTestId('switch-pro')).toHaveCount(0);

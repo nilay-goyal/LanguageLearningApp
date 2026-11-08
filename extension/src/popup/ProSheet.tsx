@@ -23,7 +23,7 @@ const tick = (
   </span>
 );
 
-export function ProSheet({ onClose, onStart, onSwitch }: { onClose: () => void; onStart: () => void; onSwitch: () => void }) {
+export function ProSheet({ onClose, onStart, onSwitch }: { onClose: () => void; onStart: () => void | Promise<void>; onSwitch: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -81,14 +81,18 @@ export function ProSheet({ onClose, onStart, onSwitch }: { onClose: () => void; 
 
 const BLUE_TONE = { backBg: 'rgba(255,255,255,0.14)', stroke: COLOR.white, track: 'rgba(255,255,255,0.2)', fill: COLOR.sun };
 
-/** Step 1 of adding a language: pick it. The one already being learned is dashed and can't be picked. */
-export function AddLanguage({ learning, picked, onPick, onBack, onNext }: { learning: string[]; picked: string; onPick: (code: string) => void; onBack: () => void; onNext: () => void }) {
+/**
+ * Step 1 of adding a language (Pro) or of moving to a different one (free): pick it from the whole list. The one
+ * already being learned is dashed and can't be picked, and languages that aren't ready are greyed out and say "Soon".
+ */
+export function AddLanguage({ mode = 'add', learning, picked, onPick, onBack, onNext }: { mode?: 'add' | 'switch'; learning: string[]; picked: string; onPick: (code: string) => void; onBack: () => void; onNext: () => void }) {
   const chosen = LANGUAGES.find((l) => l.code === picked);
+  const adding = mode === 'add';
   return (
     <section data-testid="add-language" className="on-dark" style={css({ position: 'absolute', inset: 0, boxSizing: 'border-box', background: COLOR.cobalt, color: COLOR.white, borderRadius: 24, padding: 22, display: 'flex', flexDirection: 'column', fontFamily: FONT.body, overflow: 'hidden' })}>
       <TopBar step={1} total={2} onBack={onBack} tone={BLUE_TONE} />
-      <h1 style={css({ margin: '20px 0 6px', fontFamily: FONT.display, fontWeight: 600, fontSize: 32, lineHeight: 1.05, letterSpacing: '-1px' })}>Add a language</h1>
-      <p style={css({ margin: '0 0 14px', fontSize: 14, lineHeight: 1.4 })}>Your goal and streak stay as they are. The new language gets its own flower.</p>
+      <h1 style={css({ margin: '20px 0 6px', fontFamily: FONT.display, fontWeight: 600, fontSize: 32, lineHeight: 1.05, letterSpacing: '-1px' })}>{adding ? 'Add a language' : 'Switch language'}</h1>
+      <p style={css({ margin: '0 0 14px', fontSize: 14, lineHeight: 1.4 })}>{adding ? 'Your goal and streak stay as they are. The new language gets its own flower.' : 'Your level, words and flower for the language you leave are saved.'}</p>
       <div role="group" aria-label="Languages" style={css({ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 })}>
         {LANGUAGES.map((l) => {
           const already = learning.includes(l.code);
@@ -105,7 +109,7 @@ export function AddLanguage({ learning, picked, onPick, onBack, onNext }: { lear
               onClick={() => {
                 if (!already && !unavailable) onPick(l.code);
               }}
-              style={css({ minHeight: 56, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: 1, padding: '8px 14px', borderRadius: 22, fontFamily: FONT.body, textAlign: 'left', cursor: already || unavailable ? 'default' : 'pointer', ...(sel ? { background: COLOR.sun, color: COLOR.ink, border: 'none', transform: 'rotate(-2deg)' } : already ? { background: 'transparent', color: COLOR.white, border: '2px dashed rgba(255,255,255,0.45)' } : { background: 'rgba(255,255,255,0.12)', color: COLOR.white, border: 'none', ...(unavailable ? { opacity: 0.7 } : {}) }) })}
+              style={css({ minHeight: 56, boxSizing: 'border-box', display: 'flex', flexDirection: 'column', alignItems: 'flex-start', justifyContent: 'center', gap: 1, padding: '8px 14px', borderRadius: 22, fontFamily: FONT.body, textAlign: 'left', cursor: already || unavailable ? 'default' : 'pointer', ...(sel ? { background: COLOR.sun, color: COLOR.ink, border: 'none', transform: 'rotate(-2deg)' } : already ? { background: 'transparent', color: COLOR.white, border: '2px dashed rgba(255,255,255,0.45)' } : { background: 'rgba(255,255,255,0.12)', color: COLOR.white, border: 'none', ...(unavailable ? { opacity: 0.55 } : {}) }) })}
             >
               <span lang={l.code} style={css({ fontFamily: FONT.display, fontSize: 19, fontWeight: 600, letterSpacing: '-0.4px', lineHeight: 1.1 })}>{l.native}</span>
               <span style={css({ fontSize: 12, opacity: 0.8 })}>{already ? 'Already learning' : unavailable ? `${l.en} · Soon` : l.en}</span>
@@ -114,7 +118,7 @@ export function AddLanguage({ learning, picked, onPick, onBack, onNext }: { lear
         })}
       </div>
       <div style={css({ marginTop: 'auto' })}>
-        <CircleButton label={`Add ${chosen?.en ?? ''}`} onClick={onNext} circle={COLOR.sun} disabled={!chosen} testId="add-next" />
+        <CircleButton label={`${adding ? 'Add' : 'Switch to'} ${chosen?.en ?? ''}`} onClick={onNext} circle={COLOR.sun} disabled={!chosen} testId="add-next" />
       </div>
     </section>
   );

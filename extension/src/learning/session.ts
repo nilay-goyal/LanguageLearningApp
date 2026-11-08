@@ -118,6 +118,8 @@ export class LearningSession {
   private shownWords = new Map<string, ShownWord>();
 
   pace = 1;
+  /** On (the default): the share of words that switch rises as more words are known. Off: it stays where it is. */
+  autoMix = true;
   relaxTicks = false;
   /** How fast the episode's speech is, in words per minute of caption time. */
   paceWpm = 0;
@@ -210,6 +212,8 @@ export class LearningSession {
       upcomingWords,
       ignoreTicks: this.relaxTicks,
     });
+    // Pinned: this line doesn't count toward moving on, so the share of words stays where it was.
+    if (!this.autoMix) this.planState.wordsParsed -= line.words.length;
     this.planned.set(index, { placed, after: cloneState(this.planState) });
     this.planIndex = index + 1;
   }

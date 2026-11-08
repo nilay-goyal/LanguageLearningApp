@@ -6,8 +6,8 @@ import { Seed } from '../onboarding/cards';
 import type { Progress } from '../progress/types';
 import { CircleButton, COLOR, css, FONT } from '../ui';
 
-export function FinishSetup({ progress, accounts, onFinish }: { progress: Progress; accounts: boolean; onFinish: () => void }) {
-  const rows = setupRows(progress, accounts);
+export function FinishSetup({ progress, accounts, signedIn = false, onFinish }: { progress: Progress; accounts: boolean; signedIn?: boolean; onFinish: () => void }) {
+  const rows = setupRows(progress, accounts, signedIn);
   return (
     <div
       data-testid="finish-setup"

@@ -5,6 +5,7 @@
 // one being learned.
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { saveAccount, signInStandIn } from '../../src/account';
 import { ACCOUNTS_ENABLED } from '../../src/config';
 import { ACTIVE_LANGUAGE_KEY, DEFAULT_LANGUAGE, LANGUAGE_INFO, type Language } from '../../src/languages';
 import { GoalCard, HookCard, LanguageCard, LevelCard, PathCard, ServicesCard, SignUpCard } from '../../src/onboarding/cards';
@@ -145,7 +146,19 @@ function Onboarding() {
           />
         )}
         {card === 7 && ACCOUNTS_ENABLED && (
-          <SignUpCard languageName={LANGUAGE_INFO[language].name} minutes={minutes} mode={mode} onMode={setMode} onContinue={() => void finish()} />
+          <SignUpCard
+            languageName={LANGUAGE_INFO[language].name}
+            minutes={minutes}
+            mode={mode}
+            onMode={setMode}
+            // A stand-in until real Google sign-in exists: it makes an account on this computer.
+            onContinue={(method) =>
+              void (async () => {
+                await saveAccount(signInStandIn(method, Date.now()));
+                await finish();
+              })()
+            }
+          />
         )}
       </main>
     </>

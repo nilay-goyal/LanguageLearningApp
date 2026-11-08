@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyAction } from './actions';
 import { addDays, dayKey, daysBetween } from './dates';
-import { chestAt, dismissMilestone, FREEZE_CAP, milestoneCopy, pendingMilestone, starsOf, streakAfterGoal, streakAlive } from './milestones';
+import { chestAt, dismissMilestone, FREEZE_CAP, FREEZE_CAP_PRO, milestoneCopy, pendingMilestone, starsOf, streakAfterGoal, streakAlive } from './milestones';
 import { addWatch, newProgress, recordCheck, saveWord, streakNow } from './progress';
 import { secsForLevel } from './levels';
 import type { Progress } from './types';
@@ -124,8 +124,11 @@ describe('milestones', () => {
     for (let i = 0; i < 7; i++) p = addWatch(p, 20 * MIN, at(2026, 11, 1) + i * DAY);
     expect(p.streak).toMatchObject({ count: 7, freezes: 1 });
     expect(p.milestones.pending.some((m) => m.kind === 'streak7')).toBe(true);
+    // Pro can hold more: up to five. The free plan's lower limit is applied when the record is saved (see withPlan).
     const full: Progress = { ...newProgress(NOV6), streak: { count: 6, lastDay: addDays(dayKey(NOV6), -1), freezes: FREEZE_CAP } };
-    expect(addWatch(full, 20 * MIN, NOV6).streak.freezes).toBe(FREEZE_CAP);
+    expect(addWatch(full, 20 * MIN, NOV6).streak.freezes).toBe(FREEZE_CAP + 1);
+    const maxed: Progress = { ...full, streak: { ...full.streak, freezes: FREEZE_CAP_PRO } };
+    expect(addWatch(maxed, 20 * MIN, NOV6).streak.freezes).toBe(FREEZE_CAP_PRO);
   });
 
   it('reads the way the designs do, with the language filled in', () => {

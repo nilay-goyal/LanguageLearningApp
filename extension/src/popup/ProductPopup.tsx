@@ -11,6 +11,9 @@ import { FinishSetup } from './FinishSetup';
 import { joinNames, mainService, resumeUrl, SERVICE_INFO } from '../platforms/services';
 import { Forecast } from './Forecast';
 import { Home } from './Home';
+import { Settings } from './Settings';
+import { ProSheet } from './ProSheet';
+import { type Account, endPlan, planOf, saveAccount, startTrial, watchAccount } from '../account';
 import { Milestone } from './Milestone';
 import { LanguageFlow } from './LanguageFlow';
 import { HowItWorks } from './HowItWorks';
@@ -34,6 +37,10 @@ export function ProductPopup() {
   const [tab, setTab] = useState<TabId>('home');
   const [how, setHow] = useState(false);
   const [switching, setSwitching] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [pro, setPro] = useState(false);
+  /** undefined until the account has been read; null if nobody is signed in. */
+  const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const [forecast, setForecast] = useState(false);
   const [water, setWater] = useState<SavedWord[] | null>(null);
   const [enabled, setEnabled] = useState(true);
@@ -47,6 +54,7 @@ export function ProductPopup() {
       }),
     [],
   );
+  useEffect(() => watchAccount(setAccount), []);
   useEffect(() => {
     void browser.storage.local.get(ENABLED_KEY).then((s) => setEnabled(isEnabledValue(s[ENABLED_KEY])));
     // Today's minutes and the "new quests in N h" line stay current while the popup is open.
@@ -60,14 +68,15 @@ export function ProductPopup() {
     document.body.style.background = colour;
   }, [colour]);
 
-  if (!progress) return <style>{pageCss}</style>;
+  if (!progress || (ACCOUNTS_ENABLED && account === undefined)) return <style>{pageCss}</style>;
+  const signedIn = !!account;
 
   // Onboarding was closed part-way: the popup offers to finish it instead of showing Home.
-  if (needsSetup(progress)) {
+  if (needsSetup(progress, ACCOUNTS_ENABLED, signedIn)) {
     return (
       <>
         <style>{pageCss}</style>
-        <FinishSetup progress={progress} accounts={ACCOUNTS_ENABLED} onFinish={() => void browser.tabs.create({ url: browser.runtime.getURL(`/onboarding.html#step=${nextCard(progress, ACCOUNTS_ENABLED)}`) })} />
+        <FinishSetup progress={progress} accounts={ACCOUNTS_ENABLED} signedIn={signedIn} onFinish={() => void browser.tabs.create({ url: browser.runtime.getURL(`/onboarding.html#step=${nextCard(progress, ACCOUNTS_ENABLED, signedIn)}`) })} />
       </>
     );
   }
@@ -91,6 +100,10 @@ export function ProductPopup() {
     void browser.storage.local.set({ [ENABLED_KEY]: !enabled });
     setEnabled(!enabled);
   };
+  /** Start the free week. A stand-in until billing exists: it is only noted on this computer. */
+  const startPlan = async () => {
+    if (account) await saveAccount(startTrial(account, Date.now()));
+  };
 
   const content = () => {
     if (water) {
@@ -108,7 +121,7 @@ export function ProductPopup() {
     }
     switch (tab) {
       case 'home':
-        return <Home progress={progress} languageName={LANGUAGE_INFO[language].name} serviceName={SERVICE_INFO[service].name} now={now} enabled={enabled} onToggle={toggle} onHow={() => setHow(true)} onWardrobe={() => setTab('wardrobe')} onResume={() => open(progress.lastWatch)} onLanguage={() => setSwitching(true)} />;
+        return <Home progress={progress} languageName={LANGUAGE_INFO[language].name} serviceName={SERVICE_INFO[service].name} now={now} enabled={enabled} onToggle={toggle} onSettings={() => setSettings(true)} onWardrobe={() => setTab('wardrobe')} onResume={() => open(progress.lastWatch)} onLanguage={() => setSwitching(true)} />;
       case 'words':
         return <Words progress={progress} language={language} languageName={LANGUAGE_INFO[language].name} now={now} onWater={() => setWater(wiltingWords(progress, now).slice(0, WATER_BATCH))} />;
       case 'journey':
@@ -127,7 +140,56 @@ export function ProductPopup() {
         {content()}
         {!water && <WavyNav active={tab} onSelect={(next) => { setForecast(false); setTab(next); }} questsLeft={questsLeft(progress)} />}
         {milestone && !showHow && !switching && !water && <Milestone copy={milestoneCopy(milestone, LANGUAGE_INFO[language].name)} onClose={() => void sendAction({ type: 'milestoneSeen' }, language)} />}
-        {switching && !water && <LanguageFlow language={language} progress={progress} onClose={() => setSwitching(false)} />}
+        {settings && !water && (
+          <Settings
+            progress={progress}
+            language={language}
+            accountsOn={ACCOUNTS_ENABLED}
+            account={account ?? null}
+            now={now}
+            version={browser.runtime.getManifest().version}
+            onBack={() => setSettings(false)}
+            onLanguage={() => {
+              setSettings(false);
+              setSwitching(true);
+            }}
+            onHow={() => {
+              setSettings(false);
+              setHow(true);
+            }}
+            onGetPro={() => setPro(true)}
+            onLeavePro={() => account && void saveAccount(endPlan(account))}
+            onSignOut={() => {
+              setSettings(false);
+              void saveAccount(null);
+            }}
+            onDelete={() => {
+              // Everything on this computer goes, and setup starts from the first card.
+              void (async () => {
+                await browser.storage.local.clear();
+                await browser.tabs.create({ url: browser.runtime.getURL('/onboarding.html#step=1') });
+                window.close();
+              })();
+            }}
+          />
+        )}
+        {switching && !water && <LanguageFlow language={language} progress={progress} plan={planOf(account)} onStartTrial={startPlan} onClose={() => setSwitching(false)} />}
+        {pro && ACCOUNTS_ENABLED && (
+          <div style={css({ position: 'absolute', inset: 0, zIndex: 7 })}>
+            <ProSheet
+              onClose={() => setPro(false)}
+              onStart={async () => {
+                await startPlan();
+                setPro(false);
+              }}
+              onSwitch={() => {
+                setPro(false);
+                setSettings(false);
+                setSwitching(true);
+              }}
+            />
+          </div>
+        )}
         {showHow && !water && <HowItWorks language={language} serviceNames={joinNames(picked?.length ? picked : ['netflix'])} firstService={SERVICE_INFO[picked?.[0] ?? 'netflix'].name} onOpen={() => { void browser.tabs.create({ url: SERVICE_INFO[picked?.[0] ?? 'netflix'].home }); closeHow(); }} onClose={closeHow} />}
       </div>
     </>

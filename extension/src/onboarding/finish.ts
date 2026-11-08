@@ -11,15 +11,18 @@ export interface SetupRow {
 /** One row per card that asks something. Card 1 (the hook) asks nothing, so the rows start at card 2. */
 const ROWS = ['Language', 'Where you watch', 'Your level', 'Daily goal', 'Your path', 'Save your plan'];
 
-/** The rows to show, ticked as far as the learner got. "Save your plan" is only there when accounts are on. */
-export function setupRows(p: Progress, accounts: boolean): SetupRow[] {
+/**
+ * The rows to show, ticked as far as the learner got. "Save your plan" is only there when accounts are on, and is
+ * ticked once they have signed in.
+ */
+export function setupRows(p: Progress, accounts: boolean, signedIn = false): SetupRow[] {
   const step = p.onboarding?.step ?? 0;
-  return ROWS.slice(0, accounts ? 6 : 5).map((label, i) => ({ label, done: step >= i + 2 }));
+  return ROWS.slice(0, accounts ? 6 : 5).map((label, i) => ({ label, done: accounts && i === 5 ? signedIn : step >= i + 2 }));
 }
 
 /** The card the button reopens: the first one not finished. */
-export function nextCard(p: Progress, accounts: boolean): number {
-  const rows = setupRows(p, accounts);
+export function nextCard(p: Progress, accounts: boolean, signedIn = false): number {
+  const rows = setupRows(p, accounts, signedIn);
   const first = rows.findIndex((r) => !r.done);
   return first < 0 ? rows.length + 1 : first + 2;
 }
@@ -35,5 +38,5 @@ export function setupLine(rows: SetupRow[]): string {
   return `You're ${done * 2 === rows.length ? 'halfway' : 'part-way'} through setup. ${questions} and it starts growing.`;
 }
 
-/** Whether the popup should show this instead of Home. */
-export const needsSetup = (p: Progress): boolean => !p.onboarding?.done;
+/** Whether the popup should show this instead of Home: setup isn't finished, or with accounts on, nobody is signed in. */
+export const needsSetup = (p: Progress, accounts = false, signedIn = false): boolean => !p.onboarding?.done || (accounts && !signedIn);
