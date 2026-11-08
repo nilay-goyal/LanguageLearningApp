@@ -15,18 +15,22 @@ import {
   wordKey,
 } from './progress';
 import type { AccessoryId, Onboarding, Progress, QuestId } from './types';
+import { dismissMilestone } from './milestones';
+import { applyHover } from './words';
 
 export type Action =
   | ({ type: 'watch'; secs: number } & WatchExtra)
   | { type: 'save'; french: string; english: string }
-  | { type: 'check'; correct: boolean }
+  | { type: 'check'; correct: boolean; french?: string; english?: string }
+  | { type: 'hover'; french: string; english: string }
   | { type: 'claimQuest'; id: QuestId }
   | { type: 'claimChallenge' }
   | { type: 'tapItem'; id: AccessoryId }
   | { type: 'water'; results: { french: string; english: string; gotIt: boolean }[] }
   | { type: 'onboarding'; answers: Partial<Onboarding> }
   | { type: 'interest'; language: string }
-  | { type: 'seenHowItWorks' };
+  | { type: 'seenHowItWorks' }
+  | { type: 'milestoneSeen' };
 
 /** What an action tells the page that sent it. */
 export interface ActionResult {
@@ -51,7 +55,9 @@ export function applyAction(p: Progress, action: Action, now: number): { progres
       return { progress: saved.progress, result: { added: saved.added } };
     }
     case 'check':
-      return { progress: recordCheck(p, action.correct, now), result: {} };
+      return { progress: recordCheck(p, action.correct, now, action.french && action.english ? { french: action.french, english: action.english } : undefined), result: {} };
+    case 'hover':
+      return { progress: applyHover(p, action, now), result: {} };
     case 'claimQuest': {
       const claim = claimQuest(p, action.id, now);
       return { progress: claim.progress, result: { gems: claim.claimed } };
@@ -79,6 +85,8 @@ export function applyAction(p: Progress, action: Action, now: number): { progres
       return { progress: registerInterest(p, action.language), result: {} };
     case 'seenHowItWorks':
       return { progress: markHowItWorksSeen(p), result: {} };
+    case 'milestoneSeen':
+      return { progress: dismissMilestone(p), result: {} };
   }
 }
 
@@ -92,18 +100,22 @@ export function isAction(value: unknown): value is Action {
       const count = (v: unknown) => v === undefined || (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100_000);
       return (
         typeof a.secs === 'number' && Number.isFinite(a.secs) && a.secs > 0 && a.secs <= 3600 &&
-        (a.path === undefined || (typeof a.path === 'string' && /^\/watch\/\d{1,12}$/.test(a.path))) &&
-        count(a.shown) && count(a.known) && count(a.knownWords)
+        (a.path === undefined || (typeof a.path === 'string' && (/^\/watch\/\d{1,12}$/.test(a.path) || /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(a.path) || /^https:\/\/www\.primevideo\.com\/detail\/[A-Z0-9]{10,}$/.test(a.path) || /^https:\/\/www\.crave\.ca\/(en|fr)\/play\/[\w-]+\/[\w-]+-\d{4,}$/.test(a.path)))) &&
+        count(a.shown) && count(a.known) && count(a.knownWords) &&
+        (a.words === undefined || (Array.isArray(a.words) && a.words.length <= 200 && a.words.every((w) => w && text(w.french) && text(w.english) && typeof w.n === 'number' && Number.isInteger(w.n) && w.n >= 1 && w.n <= 1000)))
       );
     }
     case 'save':
       return text(a.french) && text(a.english);
     case 'check':
-      return typeof a.correct === 'boolean';
+      return typeof a.correct === 'boolean' && (a.french === undefined || text(a.french)) && (a.english === undefined || text(a.english));
+    case 'hover':
+      return text(a.french) && text(a.english);
     case 'claimQuest':
       return a.id === 'goal' || a.id === 'save' || a.id === 'check';
     case 'claimChallenge':
     case 'seenHowItWorks':
+    case 'milestoneSeen':
       return true;
     case 'tapItem':
       return ['beret', 'sunglasses', 'partyHat', 'scarf', 'crown', 'headphones'].includes(a.id as string);
@@ -111,7 +123,7 @@ export function isAction(value: unknown): value is Action {
       return Array.isArray(a.results) && a.results.length <= 10 && a.results.every((r) => r && text(r.french) && text(r.english) && typeof r.gotIt === 'boolean');
     case 'onboarding': {
       const answers = a.answers as Record<string, unknown> | undefined;
-      return !!answers && typeof answers === 'object' && Object.keys(answers).every((k) => ['language', 'levelId', 'startHour', 'goalMin', 'nudge', 'done'].includes(k));
+      return !!answers && typeof answers === 'object' && Object.keys(answers).every((k) => ['language', 'levelId', 'startHour', 'goalMin', 'nudge', 'done', 'services', 'step'].includes(k)) && (answers.step === undefined || (typeof answers.step === 'number' && Number.isInteger(answers.step) && answers.step >= 0 && answers.step <= 7)) && (answers.services === undefined || (Array.isArray(answers.services) && answers.services.length <= 4 && answers.services.every((s) => ['netflix', 'youtube', 'prime', 'crave'].includes(s as string))));
     }
     case 'interest':
       return typeof a.language === 'string' && /^[a-z]{2,3}$/.test(a.language);

@@ -17,6 +17,15 @@ export function addDays(key: string, n: number): string {
   return dayKey(new Date(y!, m! - 1, d! + n, 12).getTime());
 }
 
+/** Whole days from one day key to another (negative if it is earlier). */
+export function daysBetween(from: string, to: string): number {
+  const at = (key: string) => {
+    const [y, m, d] = key.split('-').map(Number);
+    return Date.UTC(y!, m! - 1, d!);
+  };
+  return Math.round((at(to) - at(from)) / 86_400_000);
+}
+
 /** Whole hours until the learner's next midnight, at least 1: "New ones in 9 h". */
 export function hoursUntilReset(now: number): number {
   const d = new Date(now);

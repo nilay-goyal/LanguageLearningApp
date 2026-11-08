@@ -98,7 +98,7 @@ async function finishSetup(hour = 350): Promise<void> {
     setup: { consentedAt: Date.now(), startHour: 0 },
     usage: { installedAt: Date.now(), secsSinceCheck: 0, totalSecs: 0, lastCheckAt: null, checksDone: 0, baseline0Done: true, baseline14Done: false, followUpDone: false },
     relaxTicks: true,
-    learner: { wordsParsed: hour * 8400, credit: 0, ticks: 0, ledger: [], window: [], lastPartialEnd: null, lemmaCounts: {}, rng: 1 },
+    'learner:fr': { wordsParsed: hour * 8400, credit: 0, ticks: 0, ledger: [], window: [], lastPartialEnd: null, lemmaCounts: {}, rng: 1 },
   });
 }
 
@@ -240,7 +240,7 @@ test('watching: usage events, Hold E, a struggle signal, and R hides and reports
   const ticks = events.filter((e: any) => e.kind === 'tick');
   expect(ticks.reduce((sum: number, t: any) => sum + t.secs, 0)).toBeGreaterThanOrEqual(1);
   expect(ticks.reduce((sum: number, t: any) => sum + t.lines, 0)).toBeGreaterThan(0);
-  expect(ticks[0]).toMatchObject({ pace: expect.any(String), build: '0.5.0' });
+  expect(ticks[0]).toMatchObject({ pace: expect.any(String), build: '0.7.0' });
   expect(events.find((e: any) => e.kind === 'struggle')).toMatchObject({ type: 'pause' });
   const reveal = events.find((e: any) => e.kind === 'reveal');
   expect(reveal.ms).toBeGreaterThanOrEqual(200);

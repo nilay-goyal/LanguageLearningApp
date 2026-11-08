@@ -2,17 +2,16 @@
 // streak, 14 of 20 minutes today, 342 words known, 320 gems, nine saved words (three wilting), and a challenge
 // part-way. It lets every screen be seen filled in without watching for hours. Development builds only.
 import { dayKey } from './dates';
-import { xpAtLevel } from './levels';
 import { newProgress } from './progress';
+import type { Language } from '../languages';
 import type { Progress } from './types';
+import { keyOfWord } from './words';
 
 const DAY = 24 * 3600 * 1000;
 
-export function demoProgress(now: number): Progress {
-  const today = dayKey(now);
-  const base = newProgress(now);
-  // [French, English, days since last watered]. Anything over three days is wilting.
-  const words: [string, string, number][] = [
+// [word, English, days since last watered]. Anything over three days is wilting.
+const WORDS: Record<Language, [string, string, number][]> = {
+  fr: [
     ['la plage', 'the beach', 1],
     ['raté', 'missed', 6],
     ["d'accord", 'okay', 0],
@@ -22,18 +21,48 @@ export function demoProgress(now: number): Progress {
     ['le boulot', 'work, job', 2],
     ['génial', 'brilliant', 1],
     ['un truc', 'a thing', 7],
-  ];
+  ],
+  es: [
+    ['la playa', 'the beach', 1],
+    ['perdimos', 'we missed', 6],
+    ['de acuerdo', 'okay', 0],
+    ['comer', 'to eat', 5],
+    ['la estación', 'station', 1],
+    ['ahora mismo', 'right now', 0],
+    ['el trabajo', 'work, job', 2],
+    ['genial', 'brilliant', 1],
+    ['una cosa', 'a thing', 7],
+  ],
+};
+
+// A few more words that were seen but not saved.
+const EXTRA: Record<Language, [string, string][]> = {
+  fr: [['la rue', 'the street'], ['bien sûr', 'of course'], ['peut-être', 'maybe'], ['le café', 'the coffee'], ['toujours', 'always'], ['quelqu\'un', 'someone']],
+  es: [['la calle', 'the street'], ['claro', 'of course'], ['quizás', 'maybe'], ['el café', 'the coffee'], ['siempre', 'always'], ['alguien', 'someone']],
+};
+
+export function demoProgress(now: number, language: Language = 'fr'): Progress {
+  const today = dayKey(now);
+  const base = newProgress(now);
+  const words = WORDS[language];
   return {
     ...base,
-    onboarding: { language: 'fr', levelId: 'few', startHour: 30, goalMin: 20, nudge: true, done: true },
-    xp: xpAtLevel(14) + 340,
+    onboarding: { language, levelId: 'few', startHour: 30, goalMin: 20, nudge: true, services: ['netflix', 'prime'], step: 7, done: true },
     gems: 320,
     streak: { count: 12, lastDay: today },
     secsByDay: { [today]: 14 * 60 },
-    totalSecs: 18 * 3600,
+    // Level 11 with 20 minutes into it, as on the Journey screen: 40 minutes to level 12.
+    totalSecs: 7 * 3600 + 20 * 60,
     lastWatch: null,
     knownByDay: { [dayKey(now - 9 * DAY)]: 324, [today]: 342 },
     understoodByDay: { [today]: { shown: 100, known: 41 }, [dayKey(now - 8 * DAY)]: { shown: 100, known: 35 } },
+    // Every word met: the saved ones with a spread of strengths, plus a few that were only seen.
+    words: Object.fromEntries(
+      [...words.map(([french, english, daysAgo], i) => ({ french, english, seen: 3 + i * 4, score: [0.5, 0.8, 2, 4, 5, 7, 1.5, 6, 0.2][i % 9]!, daysAgo: Number(daysAgo) })), ...EXTRA[language].map(([french, english], i) => ({ french, english, seen: 2 + i * 3, score: [0.3, 1.5, 3.5, 6.5][i % 4]!, daysAgo: i }))].map((w) => [
+        keyOfWord(w),
+        { french: w.french, english: w.english, seen: w.seen, score: w.score, lastSeen: now - w.daysAgo * DAY, gainDay: today, gainToday: 0 },
+      ]),
+    ),
     saved: words.map(([french, english, daysAgo]) => ({
       french,
       english,

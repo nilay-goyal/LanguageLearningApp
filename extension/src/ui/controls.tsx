@@ -37,6 +37,7 @@ export function PillButton({ label, onClick, icon, height = 54, background = COL
   return (
     <button
       type="button"
+      className="b bk"
       onClick={onClick}
       disabled={disabled}
       aria-label={ariaLabel}
@@ -62,6 +63,70 @@ export function PillButton({ label, onClick, icon, height = 54, background = COL
     >
       {label}
       {icon ?? <ChevronsIcon />}
+    </button>
+  );
+}
+
+export function ArrowIcon({ size = 16, color = COLOR.ink }: { size?: number; color?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M3 8h10M9 4l4 4-4 4" stroke={color} stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+    </svg>
+  );
+}
+
+export interface CircleButtonProps {
+  label: ComponentChildren;
+  /** A second, smaller line under the label ("About 1 minute"). */
+  sub?: ComponentChildren;
+  onClick?: () => void;
+  /** The 40px circle on the right. */
+  circle?: string;
+  /** What goes in the circle. Defaults to an arrow. */
+  icon?: ComponentChildren;
+  disabled?: boolean;
+  ariaLabel?: string;
+  testId?: string;
+}
+
+/**
+ * The bottom button of every onboarding card (V9): a black pill, 56px high, the label on the left, a 40px
+ * coloured circle with an arrow on the right. There are no white bottom buttons.
+ */
+export function CircleButton({ label, sub, onClick, circle = COLOR.sun, icon, disabled, ariaLabel, testId }: CircleButtonProps) {
+  return (
+    <button
+      type="button"
+      className="b bk"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label={ariaLabel}
+      data-testid={testId}
+      style={css({
+        width: '100%',
+        boxSizing: 'border-box',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 12,
+        background: COLOR.ink,
+        color: COLOR.white,
+        border: 'none',
+        borderRadius: 999,
+        height: 56,
+        padding: '0 8px 0 22px',
+        fontFamily: FONT.body,
+        textAlign: 'left',
+        cursor: disabled ? 'default' : 'pointer',
+        opacity: disabled ? 0.4 : 1,
+      })}
+    >
+      <span style={css({ flex: 1, display: 'flex', flexDirection: 'column', lineHeight: 1.15 })}>
+        <span style={css({ fontSize: 15, fontWeight: 600 })}>{label}</span>
+        {sub && <span style={css({ fontSize: 11, fontWeight: 500, opacity: 0.7 })}>{sub}</span>}
+      </span>
+      <span style={css({ width: 40, height: 40, flex: 'none', borderRadius: '50%', background: circle, display: 'flex', alignItems: 'center', justifyContent: 'center' })}>
+        {icon ?? <ArrowIcon />}
+      </span>
     </button>
   );
 }

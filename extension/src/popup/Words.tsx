@@ -3,6 +3,7 @@ import { useState } from 'preact/hooks';
 import { isWilting, knownNow, type Progress, type SavedWord, WATER_BATCH, wiltingWords, wordKey, wordsThisWeek } from '../progress';
 import { COLOR, css, Dots, FONT } from '../ui';
 import { Card } from './common';
+import { ViewSwitch, WordList, type WordsView } from './WordList';
 
 /** Where the word stickers sit. These are the design's nine positions. */
 const SLOTS = [
@@ -74,16 +75,20 @@ function WateringFlower({ wilting }: { wilting: boolean }) {
   );
 }
 
-export function Words({ progress: p, now, onWater }: { progress: Progress; now: number; onWater: () => void }) {
+export function Words({ progress: p, now, onWater, languageName, language }: { progress: Progress; now: number; onWater: () => void; languageName: string; language: string }) {
   const [flipped, setFlipped] = useState<string | null>(null);
+  const [view, setView] = useState<WordsView>('cloud');
   const wilting = wiltingWords(p, now);
   const batch = Math.min(WATER_BATCH, wilting.length);
   const board = wordsOnBoard(p, now);
+
+  if (view === 'list') return <WordList progress={p} now={now} language={language} view={view} onView={setView} />;
 
   return (
     <Card background={COLOR.pink} testId="tab-words-card">
       <div style={css({ display: 'flex', alignItems: 'center', gap: 8, padding: '16px 18px 0' })}>
         <span style={css({ fontSize: 13, fontWeight: 600, flex: 1 })}>Your words</span>
+        <ViewSwitch view={view} onChange={setView} compact />
         <span data-testid="words-week" style={css({ fontSize: 12, fontWeight: 600, background: COLOR.white, border: `1.5px solid ${COLOR.ink}`, borderRadius: 999, padding: '4px 10px' })}>
           +{wordsThisWeek(p, now)} this week
         </span>
@@ -132,7 +137,7 @@ export function Words({ progress: p, now, onWater }: { progress: Progress; now: 
       </button>
 
       <p style={css({ margin: '16px 18px 0', fontSize: 12, opacity: 0.75 })}>
-        {board.length === 0 ? 'Hover a French word on Netflix and press Save. It lands here.' : 'Saved from your shows. Tap one to flip it.'}
+        {board.length === 0 ? `Hover a ${languageName} word while you watch and press Save. It lands here.` : 'Saved from your shows. Tap one to flip it.'}
       </p>
       <div style={css({ position: 'relative', height: 236, margin: '8px 12px 0' })} data-testid="word-board">
         {arrange(board).map(({ word: w, slot, fontSize: fs, room }) => {

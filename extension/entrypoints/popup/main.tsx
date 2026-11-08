@@ -5,7 +5,9 @@ import { WORDS_PER_HOUR } from '../../src/engine/constants';
 import { createState } from '../../src/engine/s6r';
 import { IS_TESTER } from '../../src/config';
 import { ProductPopup } from '../../src/popup/ProductPopup';
+import { ACTIVE_LANGUAGE_KEY, LANGUAGE_INFO, LANGUAGES, type Language, learnerKey, progressKey } from '../../src/languages';
 import { demoProgress } from '../../src/progress/demo';
+import { loadActiveLanguage, sendAction } from '../../src/progress/storage';
 import { deserializeState, serializeState } from '../../src/learning/session';
 import {
   DELETE_MESSAGE,
@@ -18,9 +20,7 @@ import {
   JUMP_KEY,
   type JumpRequest,
   LAST_ERROR_KEY,
-  LEARNER_KEY,
   PACE_KEY,
-  PROGRESS_KEY,
   RELAX_TICKS_KEY,
   SETUP_KEY,
   STATUS_MESSAGE,
@@ -128,13 +128,21 @@ function Panel() {
   const [status, setStatus] = useState('Checking...');
   const [exported, setExported] = useState('');
   const [lastError, setLastError] = useState('');
+  const [language, setLanguage] = useState<Language>('fr');
+
+  /** Reads the panel's numbers for a language: its hour, and the settings that apply to every language. */
+  const loadFor = async (which: Language) => {
+    const s = await browser.storage.local.get([ENABLED_KEY, learnerKey(which), PACE_KEY, LAST_ERROR_KEY]);
+    setLastError(String(s[LAST_ERROR_KEY] ?? ''));
+    setEnabled(isEnabledValue(s[ENABLED_KEY]));
+    setHour(((s[learnerKey(which)] as { wordsParsed?: number } | undefined)?.wordsParsed ?? 0) / WORDS_PER_HOUR);
+    setPace(Number(s[PACE_KEY]) || 1);
+  };
 
   useEffect(() => {
-    void browser.storage.local.get([ENABLED_KEY, LEARNER_KEY, PACE_KEY, LAST_ERROR_KEY]).then((s) => {
-      setLastError(String(s[LAST_ERROR_KEY] ?? ''));
-      setEnabled(isEnabledValue(s[ENABLED_KEY]));
-      setHour(((s[LEARNER_KEY] as { wordsParsed?: number } | undefined)?.wordsParsed ?? 0) / WORDS_PER_HOUR);
-      setPace(Number(s[PACE_KEY]) || 1);
+    void loadActiveLanguage().then((which) => {
+      setLanguage(which);
+      void loadFor(which);
     });
     const refresh = async () => {
       const tab = await activeTab();
@@ -152,12 +160,13 @@ function Panel() {
   };
   const jump = async (to: number, reset = false) => {
     // Saved here too, so it holds even with no Netflix tab open.
-    const stored = await browser.storage.local.get(LEARNER_KEY);
+    const key = learnerKey(language);
+    const stored = await browser.storage.local.get(key);
     const next = createState(to);
-    if (!reset) next.lemmaCounts = deserializeState(stored[LEARNER_KEY])?.lemmaCounts ?? next.lemmaCounts;
+    if (!reset) next.lemmaCounts = deserializeState(stored[key])?.lemmaCounts ?? next.lemmaCounts;
     const request: JumpRequest = { hour: to, reset, nonce: Date.now() };
     // Stages reached without learning the words before them skip the tick gate.
-    await browser.storage.local.set({ [LEARNER_KEY]: serializeState(next), [JUMP_KEY]: request, [RELAX_TICKS_KEY]: to > 0 });
+    await browser.storage.local.set({ [key]: serializeState(next), [JUMP_KEY]: request, [RELAX_TICKS_KEY]: to > 0 });
     setHour(to);
   };
   const choosePace = (value: number) => {
@@ -166,12 +175,23 @@ function Panel() {
   };
   const [demoNote, setDemoNote] = useState('');
   const loadDemo = async () => {
-    await browser.storage.local.set({ [PROGRESS_KEY]: demoProgress(Date.now()) });
-    setDemoNote('Demo progress loaded. Click the toolbar icon to see it.');
+    await browser.storage.local.set({ [progressKey(language)]: demoProgress(Date.now(), language) });
+    setDemoNote(`Demo progress loaded for ${LANGUAGE_INFO[language].name}. Click the toolbar icon to see it.`);
   };
   const clearProgress = async () => {
-    await browser.storage.local.remove(PROGRESS_KEY);
-    setDemoNote('Progress cleared. The popup starts fresh.');
+    await browser.storage.local.remove(progressKey(language));
+    setDemoNote(`Progress cleared for ${LANGUAGE_INFO[language].name}. The popup starts fresh.`);
+  };
+  const chooseLanguage = async (which: Language) => {
+    await browser.storage.local.set({ [ACTIVE_LANGUAGE_KEY]: which });
+    setLanguage(which);
+    await loadFor(which);
+  };
+  // Reloading an installed extension is not a first install, so onboarding doesn't open by itself. This marks it
+  // not done for the language being learned (nothing else is lost) and opens it.
+  const replayOnboarding = async () => {
+    await sendAction({ type: 'onboarding', answers: { done: false } }, language);
+    await browser.tabs.create({ url: browser.runtime.getURL('/onboarding.html#step=1') });
   };
   const exportLines = async () => {
     const tab = await activeTab();
@@ -210,10 +230,15 @@ function Panel() {
             <button onClick={() => void jump(0, true)}>Reset progress</button>
             <button onClick={() => void exportLines()}>Export lines</button>
           </div>
+          <div class="row" role="group" aria-label="Language being learned">
+            {LANGUAGES.map((which) => (
+              <button key={which} data-testid={`lang-${which}`} class={language === which ? 'on' : ''} aria-pressed={language === which ? 'true' : 'false'} onClick={() => void chooseLanguage(which)}>{LANGUAGE_INFO[which].name}</button>
+            ))}
+          </div>
           <div class="row">
             <button data-testid="demo-progress" onClick={() => void loadDemo()}>Demo progress</button>
             <button data-testid="clear-progress" onClick={() => void clearProgress()}>Clear progress</button>
-            <button onClick={() => void browser.tabs.create({ url: browser.runtime.getURL('/onboarding.html') })}>Onboarding</button>
+            <button data-testid="replay-onboarding" onClick={() => void replayOnboarding()}>Replay onboarding</button>
           </div>
           {demoNote && <small data-testid="demo-note">{demoNote}</small>}
           {exported && <small data-testid="exported">{exported}</small>}

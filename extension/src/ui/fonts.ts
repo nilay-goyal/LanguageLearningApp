@@ -1,3 +1,5 @@
+import { MOTION_CSS } from './motion';
+
 // Bricolage Grotesque (headings, numbers) and Inter (body), both bundled in the extension
 // (public/fonts, SIL Open Font License) so nothing loads from a remote font service.
 
@@ -8,10 +10,11 @@ const FILES = [
   { family: 'Inter', file: 'inter-600.woff2', weight: '600' },
 ] as const;
 
-/** @font-face rules for extension pages (popup, onboarding), which can load their own files. */
-export const PAGE_FONT_CSS = FILES.map(
-  (f) => `@font-face { font-family: '${f.family}'; font-style: normal; font-weight: ${f.weight}; font-display: swap; src: url('/fonts/${f.file}') format('woff2'); }`,
-).join('\n');
+/** @font-face rules for extension pages (popup, onboarding), which can load their own files, plus the motion rules every page uses. */
+export const PAGE_FONT_CSS =
+  FILES.map(
+    (f) => `@font-face { font-family: '${f.family}'; font-style: normal; font-weight: ${f.weight}; font-display: swap; src: url('/fonts/${f.file}') format('woff2'); }`,
+  ).join('\n') + MOTION_CSS;
 
 let loading: Promise<void> | null = null;
 

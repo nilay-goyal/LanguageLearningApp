@@ -26,7 +26,7 @@ export function Wardrobe({ progress: p, onBack, onTap }: WardrobeProps) {
   const [message, setMessage] = useState('Tap to try things on');
   const worn = new Set(Object.values(p.wearing).filter(Boolean) as AccessoryId[]);
   const names = CATALOG.filter((i) => worn.has(i.id)).map((i) => i.name.toLowerCase());
-  const stage = levelInfo(p.xp).stage;
+  const stage = levelInfo(p.totalSecs).stage;
 
   return (
     <Card background={COLOR.lilac} testId="tab-wardrobe-card">

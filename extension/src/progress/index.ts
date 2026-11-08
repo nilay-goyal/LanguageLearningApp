@@ -6,3 +6,8 @@ export * from './types';
 export * from './wardrobe';
 export * from './actions';
 export * from './storage';
+export * from './streak';
+export * from './summary';
+export * from './words';
+export * from './milestones';
+export * from './forecast';

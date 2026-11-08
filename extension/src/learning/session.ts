@@ -5,9 +5,11 @@
 // a line already on screen never changes.
 
 import { type LineResult, type ReportRequest, speedBin, type TranslateRequest, type TranslateResponse } from '../../../shared/protocol';
-import { FRENCH, RETAINED_AT, type Tier, WORDS_PER_HOUR } from '../engine/constants';
+import { RETAINED_AT, type Tier, WORDS_PER_HOUR } from '../engine/constants';
+import { LANGUAGE_INFO, type Language } from '../languages';
 import { targetDensity } from '../engine/schedule';
 import { type Candidate, cloneState, createState, type EngineLine, type EngineState, hoursOf, processLine, retainedCount } from '../engine/s6r';
+import type { ShownWord } from '../progress/words';
 import { emptyStore, type ExposureStore, offerHeldOut, recordShown, unitKey } from '../study/exposure';
 import type { Cue, Run } from '../subtitles/ttml';
 import { hybridRuns } from './hybrid';
@@ -112,13 +114,15 @@ export class LearningSession {
   private lateIds = new Set<string>();
   /** The French shown in this episode, for the end-of-episode quick check. */
   private seenUnits: SeenUnit[] = [];
+  /** Each word shown since the progress record was last told, with how many times. */
+  private shownWords = new Map<string, ShownWord>();
 
   pace = 1;
   relaxTicks = false;
   /** How fast the episode's speech is, in words per minute of caption time. */
   paceWpm = 0;
 
-  constructor(private deps: SessionDeps, initial?: EngineState, exposure?: ExposureStore, reported: string[] = []) {
+  constructor(private deps: SessionDeps, initial?: EngineState, exposure?: ExposureStore, reported: string[] = [], readonly lang: Language = 'fr') {
     this.state = initial ?? createState();
     this.planState = cloneState(this.state);
     this.exposure = exposure ?? emptyStore();
@@ -201,7 +205,7 @@ export class LearningSession {
     // A unit this tester reported is never offered to them again.
     if (this.reported.size > 0) engineLine.candidates = engineLine.candidates.filter((c) => !this.reported.has(this.keyOf(line, c)));
     const placed = processLine(this.planState, engineLine, {
-      profile: FRENCH,
+      profile: LANGUAGE_INFO[this.lang].profile,
       pace: this.pace,
       upcomingWords,
       ignoreTicks: this.relaxTicks,
@@ -251,7 +255,14 @@ export class LearningSession {
     s.words += line.words.length;
     const wps = line.words.length / Math.max(0.5, line.end - line.begin);
     for (const c of shown) {
-      if (c.tier <= 3 && c.text) this.seenUnits = rememberUnit(this.seenUnits, { french: c.text, english: line.words.slice(c.start, c.end).join(' ') });
+      if (c.tier <= 3 && c.text) {
+        const english = line.words.slice(c.start, c.end).join(' ');
+        this.seenUnits = rememberUnit(this.seenUnits, { french: c.text, english });
+        const key = unitKey(c.text, english);
+        const seen = this.shownWords.get(key);
+        if (seen) seen.n++;
+        else this.shownWords.set(key, { french: c.text, english, n: 1 });
+      }
       s.tiers[c.tier - 1]!++;
       s.l2Words += c.end - c.start;
       s.bySpeed[speedBin(wps)]!++;
@@ -271,6 +282,13 @@ export class LearningSession {
       offerHeldOut(this.exposure, { french: unit.text, english: line.words.slice(unit.start, unit.end).join(' '), lemmas: unit.lemmas }, Math.random);
     }
     this.exposureDirty = true;
+  }
+
+  /** The words shown since this was last called, most-shown first and at most 200, and starts again. */
+  drainWords(): ShownWord[] {
+    const words = [...this.shownWords.values()].sort((a, b) => b.n - a.n).slice(0, 200);
+    this.shownWords.clear();
+    return words;
   }
 
   /** What happened since this was last called, and starts counting again. */
@@ -340,7 +358,7 @@ export class LearningSession {
   report(cue: Cue, video: string): ReportRequest[] {
     const items = this.unitsFor(cue);
     const requests = items.map(({ line, unit }): ReportRequest => ({
-      lang: 'fr',
+      lang: this.lang,
       video,
       hash: line.hash,
       start: unit.tier === 4 ? 0 : unit.start,
@@ -393,7 +411,7 @@ export class LearningSession {
 
     const request: TranslateRequest = {
       videoId: this.videoId,
-      lang: 'fr',
+      lang: this.lang,
       glossary: this.glossary,
       lines: batch.map((i) => {
         const line = this.lines[i]!;
@@ -469,7 +487,7 @@ export class LearningSession {
       const placed = this.placedFor(line);
       if (placed.length === 0) return [{ text: (line.dash ? '- ' : '') + line.text }];
       changed = true;
-      return hybridRuns(line, placed);
+      return hybridRuns(line, placed, this.lang);
     });
     return changed ? out : null;
   }
@@ -497,7 +515,7 @@ export class LearningSession {
     const mix = [1, 2, 3, 4].map((t) => this.state.ledger.filter((x) => x === t).length);
     const stop = this.stopped ? ` · ${this.stopped}` : '';
     return (
-      `h ${h.toFixed(1)} · density ${(words ? l2 / words : 0).toFixed(3)}/${(targetDensity(h, FRENCH) * this.pace).toFixed(3)} · ` +
+      `h ${h.toFixed(1)} · density ${(words ? l2 / words : 0).toFixed(3)}/${(targetDensity(h, LANGUAGE_INFO[this.lang].profile) * this.pace).toFixed(3)} · ` +
       `mix ${mix.join('/')} · known ${retainedCount(this.state)} · ready ${ready}/${this.lines.length} ` +
       `(cached ${this.cachedLines}) · $${this.costUsd.toFixed(3)}${stop}`
     );

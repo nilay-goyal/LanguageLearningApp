@@ -6,7 +6,18 @@ import { type LookupResponse, lengthBucket, paceBucket, type ReportRequest, type
 import { IS_TESTER } from '../config';
 import { goalMinutes, minutesToday, streakNow, understoodDelta, understoodPct, wordKey } from '../progress/progress';
 import type { Progress } from '../progress/types';
-import { loadProgress, sendAction, watchProgress } from '../progress/storage';
+import {
+  ACTIVE_LANGUAGE_KEY,
+  DEFAULT_LANGUAGE,
+  isLanguage,
+  type Language,
+  learnerKey,
+  LEGACY_LEARNER_KEY,
+  LEGACY_PROGRESS_KEY,
+  pickVoice,
+  progressKey,
+} from '../languages';
+import { loadActiveLanguage, loadProgress, sendAction, watchProgress } from '../progress/storage';
 import { loadPageFonts } from '../ui/fonts';
 import {
   COMMAND_MESSAGE,
@@ -33,10 +44,8 @@ import {
   JUMP_KEY,
   type JumpRequest,
   LAST_ERROR_KEY,
-  LEARNER_KEY,
   LOOKUP_MESSAGE,
   PACE_KEY,
-  PROGRESS_KEY,
   RELAX_TICKS_KEY,
   REPORT_MESSAGE,
   REPORTED_KEY,
@@ -47,6 +56,7 @@ import {
 } from '../settings';
 import type { ExposureStore } from '../study/exposure';
 import { CueStore, isEpisodeLength } from '../subtitles/cueStore';
+import { SERVICE_INFO } from '../platforms/services';
 import type { PlatformAdapter } from '../platforms/types';
 import { parseSubtitle } from '../subtitles/parse';
 import type { Cue, Run, RunUnit } from '../subtitles/ttml';
@@ -91,6 +101,10 @@ const MIN_EPISODE_SECS = FAST_TEST ? 5 : 120;
 const END_WINDOW_SECS = 25;
 /** The product's end card needs this much watching first. The test builds and development use a few seconds. */
 const MIN_END_CARD_SECS = FAST_TEST || import.meta.env.DEV ? 5 : 300;
+/** The subtitle prompt waits for the video to have played this long with no subtitle file seen. */
+const PROMPT_AFTER_SECS = FAST_TEST ? 3 : 8;
+/** After "They're on", how long before the prompt looks again. */
+const PROMPT_RECHECK_MS = FAST_TEST ? 2000 : 6000;
 /** The end card goes away on its own after this long without being touched. */
 const END_CARD_MS = 45_000;
 
@@ -136,6 +150,8 @@ export class CaptionController {
   private hoverTimer: ReturnType<typeof setTimeout> | undefined;
   private lookups = new Map<string, LookupResponse | 'pending' | 'failed'>();
   private progress: Progress | null = null;
+  /** The language being learned. Every action and request names it, so a switch can't write to the wrong record. */
+  private language: Language = DEFAULT_LANGUAGE;
 
   // ---- The end card (product build) ----
   private endCard: {
@@ -168,6 +184,10 @@ export class CaptionController {
   private toastUntil = 0;
   private feedback: { stage: FeedbackStage; until: number; enjoy: 1 | 2 | 3 | 4 | 5 | null } | null = null;
   private feedbackDone = false;
+  /** "Not now" or "They're on" was pressed: the subtitle prompt stays away until then (ms on the page clock), or for the episode. */
+  private promptQuietUntil = 0;
+  /** English subtitles have been seen on this service, so the prompt never comes back. */
+  private englishSeen = false;
   private episodeId = '';
   private epPlaySecs = 0;
   private epStartedAt = performance.now();
@@ -202,6 +222,7 @@ export class CaptionController {
     browser.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
       if (changes[SETUP_KEY] || changes[INVITE_KEY]) void this.refreshSetup();
+      if (changes[ACTIVE_LANGUAGE_KEY]) void this.switchLanguage(changes[ACTIVE_LANGUAGE_KEY].newValue);
       if (changes[PACE_KEY] && this.session) this.session.pace = Number(changes[PACE_KEY].newValue) || 1;
       if (changes[RELAX_TICKS_KEY] && this.session) this.session.relaxTicks = changes[RELAX_TICKS_KEY].newValue === true;
       const jump = changes[JUMP_KEY]?.newValue as JumpRequest | undefined;
@@ -228,29 +249,57 @@ export class CaptionController {
     void this.loadLearner();
   }
 
+  /** Sends an action for the language being learned. */
+  private act(action: Parameters<typeof sendAction>[0]) {
+    return sendAction(action, this.language);
+  }
+
   private async loadLearner(): Promise<void> {
-    const stored = await browser.storage.local.get([LEARNER_KEY, PACE_KEY, RELAX_TICKS_KEY, EXPOSURE_KEY, REPORTED_KEY, SETUP_KEY, PROGRESS_KEY]);
+    const language = await loadActiveLanguage();
+    this.language = language;
+    const learner = learnerKey(language);
+    const record = progressKey(language);
+    const seenKey = `englishSeen:${this.adapter.id}`;
+    const stored = await browser.storage.local.get([learner, LEGACY_LEARNER_KEY, record, LEGACY_PROGRESS_KEY, PACE_KEY, RELAX_TICKS_KEY, EXPOSURE_KEY, REPORTED_KEY, SETUP_KEY, seenKey]);
+    this.englishSeen = stored[seenKey] === true;
+    // Data saved before there were two languages is French. The background moves it, but a page can start first.
+    const savedLearner = stored[learner] ?? (language === 'fr' ? stored[LEGACY_LEARNER_KEY] : undefined);
+    const savedProgress = stored[record] ?? (language === 'fr' ? stored[LEGACY_PROGRESS_KEY] : undefined);
     const session = new LearningSession(
       {
         translate: (request) =>
           browser.runtime.sendMessage({ type: TRANSLATE_MESSAGE, request }).catch((): TranslateOutcome => ({ ok: false, reason: 'failed' })),
-        save: (state) => void browser.storage.local.set({ [LEARNER_KEY]: serializeState(state) }),
+        save: (state) => void browser.storage.local.set({ [learner]: serializeState(state) }),
         saveExposure: (store) => void browser.storage.local.set({ [EXPOSURE_KEY]: store }),
       },
-      deserializeState(stored[LEARNER_KEY]),
+      deserializeState(savedLearner),
       (stored[EXPOSURE_KEY] as ExposureStore | undefined) ?? undefined,
       (stored[REPORTED_KEY] as string[] | undefined) ?? [],
+      language,
     );
     session.pace = Number(stored[PACE_KEY]) || 1;
     session.relaxTicks = stored[RELAX_TICKS_KEY] === true;
     // A tester starts at the level chosen on the welcome page, unless they have already begun.
     const setup = stored[SETUP_KEY] as { startHour?: number } | undefined;
-    if (IS_TESTER && setup?.startHour && !stored[LEARNER_KEY]) session.jump(setup.startHour, true, 0);
+    if (IS_TESTER && setup?.startHour && !savedLearner) session.jump(setup.startHour, true, 0);
     // The product starts at the level picked in onboarding, unless they have already begun.
-    const picked = (stored[PROGRESS_KEY] as { onboarding?: { startHour?: number } | null } | undefined)?.onboarding?.startHour;
-    if (!IS_TESTER && picked && !stored[LEARNER_KEY]) session.jump(picked, true, 0);
+    const picked = (savedProgress as { onboarding?: { startHour?: number } | null } | undefined)?.onboarding?.startHour;
+    if (!IS_TESTER && picked && !savedLearner) session.jump(picked, true, 0);
     this.session = session;
     await this.refreshSetup();
+  }
+
+  /** The learner chose another language: save this one, and start the other's session on the same episode. */
+  private async switchLanguage(next: unknown): Promise<void> {
+    if (!isLanguage(next) || next === this.language) return;
+    this.session?.flush();
+    this.closeHover();
+    this.endCard = null;
+    this.lookups.clear();
+    this.session = null;
+    // Forces the new session to take this episode's lines again.
+    this.lastLayout = null;
+    await this.loadLearner();
   }
 
   /** The tester build runs only once the welcome page is finished and an invite code is saved. */
@@ -288,13 +337,14 @@ export class CaptionController {
     this.playSecs -= whole;
     const stats = session.drainStats();
     const path = this.adapter.resumePath() ?? undefined;
-    void sendAction({
+    void this.act({
       type: 'watch',
       secs: Math.min(whole, 3600),
       ...(path ? { path } : {}),
       shown: stats.tiers.reduce((a, b) => a + b, 0),
       known: stats.knownUnits,
       knownWords: session.knownWords(),
+      words: session.drainWords(),
     });
   }
 
@@ -393,6 +443,7 @@ export class CaptionController {
     this.endCard = null;
     this.feedbackDone = false;
     this.frenchSeen = null;
+    this.promptQuietUntil = 0;
   }
 
   /** Near the end of an episode watched for a while, asks the two questions once. */
@@ -416,8 +467,8 @@ export class CaptionController {
   private async openEndCard(): Promise<void> {
     this.sendProgress();
     // These go through the background one after another, so the claim sees the time just sent.
-    const paid = await sendAction({ type: 'claimQuest', id: 'goal' });
-    const p = await loadProgress();
+    const paid = await this.act({ type: 'claimQuest', id: 'goal' });
+    const p = await loadProgress(this.language);
     const now = Date.now();
     const goal = goalMinutes(p);
     const today = minutesToday(p, now);
@@ -447,12 +498,13 @@ export class CaptionController {
     card.picked = answer;
     card.until = performance.now() + END_CARD_MS;
     if (answer === quiz.correct) {
-      await sendAction({ type: 'check', correct: true });
-      const quest = (await loadProgress()).quests.items.find((q) => q.id === 'check');
+      await this.act({ type: 'check', correct: true, french: quiz.french, english: quiz.correct });
+      const quest = (await loadProgress(this.language)).quests.items.find((q) => q.id === 'check');
       card.feedback = `Nice. ${Math.floor(quest?.progress ?? 1)} of ${quest?.target ?? 3} right today.`;
     } else {
       // A word that was missed goes into your words, so it comes back to be watered.
-      await sendAction({ type: 'save', french: quiz.french, english: quiz.correct });
+      await this.act({ type: 'check', correct: false, french: quiz.french, english: quiz.correct });
+      await this.act({ type: 'save', french: quiz.french, english: quiz.correct });
       card.feedback = `Close! It means "${quiz.correct}". Saved to your words.`;
     }
     this.lastKey = '';
@@ -475,6 +527,7 @@ export class CaptionController {
     const card = this.endCard;
     if (!card) return null;
     return {
+      language: this.language,
       box: { width: this.box.width, height: this.box.height },
       headline: card.headline,
       minutes: card.minutes,
@@ -494,6 +547,35 @@ export class CaptionController {
   private endCardSignature(): string {
     const { until: _until, ...rest } = this.endCard ?? ({ until: 0 } as NonNullable<typeof this.endCard>);
     return this.endCard ? JSON.stringify(rest) : '';
+  }
+
+  /**
+   * The "Turn on English subtitles" card, on services where the viewer has to: once the video has played for a
+   * few seconds with no subtitle file seen. It never comes back once English has been seen on this service.
+   */
+  private subtitlePromptProps(): CaptionProps['subtitlePrompt'] {
+    if (!PRODUCT || !this.adapter.needsSubtitlePrompt || this.englishSeen || !this.onWatchPage) return null;
+    if (this.store.totalChunks > 0 || this.epPlaySecs < PROMPT_AFTER_SECS || this.adapter.adPlaying()) return null;
+    if (performance.now() < this.promptQuietUntil) return null;
+    return {
+      service: SERVICE_INFO[this.adapter.id].name,
+      // They say they are on: look again in a few seconds, and ask again if nothing has arrived.
+      onOn: () => {
+        this.promptQuietUntil = performance.now() + PROMPT_RECHECK_MS;
+        this.lastKey = '';
+      },
+      onLater: () => {
+        this.promptQuietUntil = Infinity;
+        this.lastKey = '';
+      },
+    };
+  }
+
+  /** Subtitles arrived, so they are on: remember that for this service. */
+  private noteEnglishSeen(): void {
+    if (this.englishSeen || !this.adapter.needsSubtitlePrompt) return;
+    this.englishSeen = true;
+    void browser.storage.local.set({ [`englishSeen:${this.adapter.id}`]: true });
   }
 
   private feedbackProps(): CaptionProps['feedback'] {
@@ -554,6 +636,8 @@ export class CaptionController {
     if (weWillPause) video.pause();
     this.hover = { unit, anchor, paused: this.hover?.paused || weWillPause, saved: !!this.progress?.saved.some((w) => wordKey(w) === wordKey(unit)) };
     void this.fetchLookup(unit);
+    // Looking a word up means it wasn't known, which weakens it in the word list.
+    void this.act({ type: 'hover', french: unit.french, english: unit.english });
     this.lastKey = '';
   };
 
@@ -580,7 +664,7 @@ export class CaptionController {
     if (known && known !== 'failed') return;
     this.lookups.set(key, 'pending');
     try {
-      const reply = (await browser.runtime.sendMessage({ type: LOOKUP_MESSAGE, request: { lang: 'fr', french: unit.french, english: unit.english, line: unit.line } })) as { ok?: boolean; result?: unknown } | undefined;
+      const reply = (await browser.runtime.sendMessage({ type: LOOKUP_MESSAGE, request: { lang: this.language, french: unit.french, english: unit.english, line: unit.line } })) as { ok?: boolean; result?: unknown } | undefined;
       this.lookups.set(key, reply?.ok && isLookup(reply.result) ? reply.result : 'failed');
     } catch {
       this.lookups.set(key, 'failed');
@@ -588,16 +672,18 @@ export class CaptionController {
     this.lastKey = '';
   }
 
-  private hasFrenchVoice(): boolean {
-    return typeof speechSynthesis !== 'undefined' && speechSynthesis.getVoices().some((v) => v.lang.toLowerCase().startsWith('fr'));
+  /** Whether the browser has a voice for the language being learned. */
+  private hasVoice(): boolean {
+    return typeof speechSynthesis !== 'undefined' && pickVoice(speechSynthesis.getVoices(), this.language) !== null;
   }
 
   private speak(unit: RunUnit): void {
-    if (!this.hasFrenchVoice()) return;
+    if (typeof speechSynthesis === 'undefined') return;
+    const voice = pickVoice(speechSynthesis.getVoices(), this.language);
+    if (!voice) return;
     const utterance = new SpeechSynthesisUtterance(unit.french);
-    utterance.lang = 'fr-FR';
-    const voice = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith('fr'));
-    if (voice) utterance.voice = voice;
+    utterance.lang = voice.lang;
+    utterance.voice = voice;
     speechSynthesis.cancel();
     speechSynthesis.speak(utterance);
   }
@@ -606,7 +692,7 @@ export class CaptionController {
     const hover = this.hover;
     if (!hover || hover.saved) return;
     hover.saved = true;
-    void sendAction({ type: 'save', french: hover.unit.french, english: hover.unit.english });
+    void this.act({ type: 'save', french: hover.unit.french, english: hover.unit.english });
     this.lastKey = '';
   }
 
@@ -644,8 +730,9 @@ export class CaptionController {
         anchor: hover.anchor,
         lookup: this.lookups.get(unitKey(hover.unit).toLowerCase()) ?? 'pending',
         saved: hover.saved,
+        language: this.language,
         paused: hover.paused && !!this.watchedVideo?.paused,
-        canSpeak: this.hasFrenchVoice(),
+        canSpeak: this.hasVoice(),
       },
       box: { width: this.box.width, height: this.box.height },
       mini: { streak: p ? streakNow(p, now) : 0, minutes: p ? minutesToday(p, now) : 0, goal: p ? goalMinutes(p) : 20, canEasier: at > 0, canHarder: at < PACES.length - 1 },
@@ -841,13 +928,23 @@ export class CaptionController {
       }
       if (data?.type !== SUBTITLE_MESSAGE) return;
       this.checkEpisode();
-      const { cues, language } = parseSubtitle(data.format, data.body);
-      if (language && !language.startsWith('en')) return;
+      const parsed = parseSubtitle(data.format, data.body);
+      const { cues } = parsed;
+      const language = parsed.language ?? data.language ?? null;
+      if (language && !language.toLowerCase().startsWith('en')) return;
       // Away from the player, keep only episode files (Netflix can fetch one just
       // before the URL changes), which skips the short trailers on the browse page.
       if (!this.adapter.isWatchPage() && !isEpisodeLength(cues)) return;
-      if (this.store.addChunk(cues)) {
+      if (parsed.piece) {
+        if (this.store.addPiece(cues) > 0) {
+          this.passthrough = false;
+          this.noteEnglishSeen();
+        }
+        return;
+      }
+      if (this.store.addChunk(cues, parsed.absolute)) {
         this.passthrough = false;
+        this.noteEnglishSeen();
         log(`file ${this.store.totalChunks}: ${cues.length} cues, ${cues[0]?.begin.toFixed(2)}–${cues.at(-1)?.end.toFixed(2)} s, video at ${data.currentTime?.toFixed(2)} s`);
       }
     } catch (error) {
@@ -857,7 +954,8 @@ export class CaptionController {
 
   /** Watches only Netflix's caption element, re-finding it if Netflix replaces it. */
   private watchNative(): void {
-    const el = document.querySelector<HTMLElement>(this.adapter.native.root);
+    const { native } = this.adapter;
+    const el = native.watch ? native.watch() : document.querySelector<HTMLElement>(native.root);
     if (el === this.watchedNative) return;
     this.nativeObserver?.disconnect();
     this.watchedNative = el;
@@ -869,7 +967,9 @@ export class CaptionController {
   }
 
   private readNative(): void {
-    const text = this.watchedNative?.innerText.trim() ?? '';
+    const watched = this.watchedNative;
+    const { read } = this.adapter.native;
+    const text = watched ? (read ? read(watched) : watched.innerText.trim()) : '';
     if (text === this.nativeText) return;
     this.nativeText = text;
     this.sampleNativeStyle();
@@ -889,7 +989,7 @@ export class CaptionController {
 
   /** Copies type and placement from Netflix's caption while it has one on screen. */
   private sampleNativeStyle(): void {
-    const container = this.watchedNative?.querySelector<HTMLElement>(this.adapter.native.text);
+    const container = this.watchedNative?.querySelector<HTMLElement>(this.adapter.native.text) ?? null;
     const { box } = this;
     if (!container || !this.nativeText || box.height === 0) {
       this.nativePlacement = null;
@@ -909,7 +1009,8 @@ export class CaptionController {
       this.bottomOffset = offset;
     }
 
-    const textEl = container.querySelector<HTMLElement>(this.adapter.native.style) ?? container;
+    const { style } = this.adapter.native;
+    const textEl = (style ? container.querySelector<HTMLElement>(style) : null) ?? container;
     const computed = getComputedStyle(textEl);
     const fontPx = parseFloat(computed.fontSize);
     if (fontPx > 0) {
@@ -1039,7 +1140,7 @@ export class CaptionController {
 
     const blocks = buildBlocks(source, shown, this.nativeText, this.nativePlacement, this.bottomOffset);
     render(
-      <Caption blocks={blocks} box={this.box} style={this.style} debug={debug} toast={this.toast ?? undefined} feedback={this.feedbackProps()} product={PRODUCT} hover={this.hoverProps()} endCard={this.endCardProps()} onWord={PRODUCT ? this.onWord : undefined} onWordLeave={this.onWordLeave} />,
+      <Caption blocks={blocks} box={this.box} style={this.style} debug={debug} toast={this.toast ?? undefined} feedback={this.feedbackProps()} subtitlePrompt={this.subtitlePromptProps()} product={PRODUCT} hover={this.hoverProps()} endCard={this.endCardProps()} onWord={PRODUCT ? this.onWord : undefined} onWordLeave={this.onWordLeave} />,
       this.mount,
     );
 

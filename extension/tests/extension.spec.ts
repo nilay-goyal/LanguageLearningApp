@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { closeInstallTab, fakeWatchPage, type FakeOptions, LINE_LENGTH, LINE_SPACING, subtitleFile, TOP_LINE } from './fakeNetflix';
 
-declare const chrome: { storage: { local: { set(items: object): Promise<void>; get(key: string): Promise<Record<string, any>> } } };
+declare const chrome: { storage: { local: { set(items: object): Promise<void>; get(key: string | string[]): Promise<Record<string, any>> } }; runtime: { sendMessage(message: unknown): Promise<unknown> } };
 
 const EXTENSION = resolve('.output/chrome-mv3-dev');
 /** Allowed gap between the video clock and the caption on screen. */
@@ -248,13 +248,13 @@ test('shows the version on the development label', async () => {
   const page = await openWatch();
   await expectCaption(page, /^en1 line/);
   const label = await page.evaluate(() => document.getElementById('subtitle-learning-root')!.shadowRoot!.querySelector<HTMLElement>('[data-testid="debug-label"]')!.innerText);
-  expect(label).toMatch(/^v0\.5\.0 \d\d-\d\d \d\d:\d\d · timeline · 1\/1 files/);
+  expect(label).toMatch(/^v0\.7\.0 \d\d-\d\d \d\d:\d\d · timeline · 1\/1 files/);
 });
 
 /** Starts a learner at a stage where switches are frequent, and speeds up the video. */
 async function openAtStage(hour: number, rate = 4): Promise<Page> {
   await worker.evaluate(
-    (h) => chrome.storage.local.set({ relaxTicks: true, learner: { wordsParsed: h * 8400, credit: 0, ticks: 0, ledger: [], window: [], lastPartialEnd: null, lemmaCounts: {}, rng: 1 } }),
+    (h) => chrome.storage.local.set({ relaxTicks: true, 'learner:fr': { wordsParsed: h * 8400, credit: 0, ticks: 0, ledger: [], window: [], lastPartialEnd: null, lemmaCounts: {}, rng: 1 } }),
     hour,
   );
   const page = await openWatch();
@@ -262,7 +262,7 @@ async function openAtStage(hour: number, rate = 4): Promise<Page> {
   return page;
 }
 
-const savedLearner = () => worker.evaluate(() => chrome.storage.local.get('learner').then((s) => s.learner as { wordsParsed: number; lemmaCounts: Record<string, number> } | undefined));
+const savedLearner = () => worker.evaluate(() => chrome.storage.local.get('learner:fr').then((s) => s['learner:fr'] as { wordsParsed: number; lemmaCounts: Record<string, number> } | undefined));
 
 test('shows French in the captions, tints partial lines, and sends the client token', async () => {
   apiHandler = allFrench;
@@ -488,7 +488,7 @@ test('brings Netflix captions back if our code fails', async () => {
 test('watching fills progress, and a new learner starts at the level picked in onboarding', async () => {
   apiHandler = allFrench;
   await worker.evaluate(
-    () => chrome.storage.local.set({ progress: { version: 1, onboarding: { language: 'fr', levelId: 'shows', startHour: 350, goalMin: 20, nudge: true, done: true } } }),
+    () => chrome.storage.local.set({ 'progress:fr': { version: 1, onboarding: { language: 'fr', levelId: 'shows', startHour: 350, goalMin: 20, nudge: true, done: true } } }),
   );
   const page = await openWatch();
   await expectCaption(page, /^en1 line/);
@@ -498,11 +498,10 @@ test('watching fills progress, and a new learner starts at the level picked in o
 
   // Leaving the page reports what was watched.
   await page.goto('about:blank');
-  const progress = () => worker.evaluate(() => chrome.storage.local.get('progress').then((s) => s.progress));
+  const progress = () => worker.evaluate(() => chrome.storage.local.get('progress:fr').then((s) => s['progress:fr']));
   await expect.poll(async () => (await progress()).totalSecs, { timeout: 10_000 }).toBeGreaterThanOrEqual(4);
   const p = await progress();
   expect(p.lastWatch).toBe('/watch/1');
-  expect(p.xp).toBeGreaterThan(0);
   expect(p.challenge.secs).toBe(p.totalSecs);
   expect(Object.values(p.knownByDay as Record<string, number>)).toHaveLength(1);
   expect(p.onboarding.startHour).toBe(350);
@@ -516,7 +515,7 @@ test('paused or hidden time is not counted as watching', async () => {
   await page.waitForTimeout(4000);
   await page.goto('about:blank');
   await page.waitForTimeout(1500);
-  const p = await worker.evaluate(() => chrome.storage.local.get('progress').then((s) => s.progress));
+  const p = await worker.evaluate(() => chrome.storage.local.get('progress:fr').then((s) => s['progress:fr']));
   expect(p?.totalSecs ?? 0).toBeLessThan(3);
 });
 
@@ -626,10 +625,10 @@ test('hover: S saves the word once, and it lands in the saved words', async () =
   await page.keyboard.press('s');
   await expect(page.getByTestId('save')).toHaveText('Saved');
   await page.keyboard.press('s');
-  const saved = () => worker.evaluate(() => chrome.storage.local.get('progress').then((s) => s.progress?.saved as { french: string; english: string }[] | undefined));
+  const saved = () => worker.evaluate(() => chrome.storage.local.get('progress:fr').then((s) => s['progress:fr']?.saved as { french: string; english: string }[] | undefined));
   await expect.poll(async () => (await saved())?.length).toBe(1);
   expect((await saved())![0]).toMatchObject({ french: 'la ligne', english: 'en1 line' });
-  expect((await worker.evaluate(() => chrome.storage.local.get('progress').then((s) => s.progress.quests.items.find((q: any) => q.id === 'save').progress)))).toBe(1);
+  expect((await worker.evaluate(() => chrome.storage.local.get('progress:fr').then((s) => s['progress:fr'].quests.items.find((q: any) => q.id === 'save').progress)))).toBe(1);
 });
 
 test('hover: K says you know it, which counts the words as known and closes the card', async () => {
@@ -681,7 +680,7 @@ const localDay = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
-const progressNow = () => worker.evaluate(() => chrome.storage.local.get('progress').then((s) => s.progress));
+const progressNow = () => worker.evaluate(() => chrome.storage.local.get('progress:fr').then((s) => s['progress:fr']));
 
 /** Watches for a while at speed, then jumps near the end of the 400 second episode. */
 async function reachTheEnd(page: Page) {
@@ -693,7 +692,7 @@ async function reachTheEnd(page: Page) {
 
 test('end card: says the goal is done, pays the gems once, and shows the streak', async () => {
   apiHandler = numbered;
-  await worker.evaluate((day) => chrome.storage.local.set({ progress: { version: 1, secsByDay: { [day]: 25 * 60 } } }), localDay());
+  await worker.evaluate((day) => chrome.storage.local.set({ 'progress:fr': { version: 1, secsByDay: { [day]: 25 * 60 } } }), localDay());
   const page = await openAtStage(250);
   await reachTheEnd(page);
 
@@ -855,5 +854,74 @@ test('the developer panel can fill the popup with a learner like the design, and
   await expect(dev.getByTestId('demo-note')).toContainText('Progress cleared');
   await popup.reload();
   await expect(popup.getByText('Today starts a')).toBeVisible();
-  expect((await worker.evaluate(() => chrome.storage.local.get('progress'))).progress).toBeUndefined();
+  expect((await worker.evaluate(() => chrome.storage.local.get('progress:fr')))['progress:fr']).toBeUndefined();
+});
+
+// ---- Spanish, and two languages side by side ----
+
+/** Records the language of every request the mock service gets. */
+function recordLanguages(): string[] {
+  const langs: string[] = [];
+  apiHandler = (body: any) => {
+    langs.push(body.lang);
+    return body.french ? { status: 200, body: lookupAnswer } : allFrench(body);
+  };
+  return langs;
+}
+
+test('Spanish: translation and word lookups are asked for in Spanish, and progress goes to the Spanish record', async () => {
+  const langs = recordLanguages();
+  await worker.evaluate(() =>
+    chrome.storage.local.set({
+      activeLanguage: 'es',
+      relaxTicks: true,
+      'learner:es': { wordsParsed: 250 * 8400, credit: 0, ticks: 0, ledger: [], window: [], lastPartialEnd: null, lemmaCounts: {}, rng: 1 },
+    }),
+  );
+  const page = await openWatch();
+  await hoverAFrenchWord(page);
+  await expect(page.getByTestId('hover-card')).toBeVisible();
+  await expect(page.getByTestId('hover-french')).toHaveAttribute('lang', 'es');
+  await page.keyboard.press('s');
+
+  expect(langs.length).toBeGreaterThan(1);
+  expect(new Set(langs)).toEqual(new Set(['es']));
+  const stored = () => worker.evaluate(() => chrome.storage.local.get(['progress:es', 'progress:fr', 'learner:fr']));
+  await expect.poll(async () => (await stored())['progress:es']?.saved?.length).toBe(1);
+  const after = await stored();
+  expect(after['progress:fr']).toBeUndefined();
+  expect(after['learner:fr']).toBeUndefined();
+});
+
+test('switching the language in the middle of an episode switches the translation requests too', async () => {
+  const langs = recordLanguages();
+  const page = await openAtStage(250);
+  await expect(page.locator('[data-testid="french-word"]').first()).toBeVisible({ timeout: 40_000 });
+  expect(new Set(langs)).toEqual(new Set(['fr']));
+
+  await worker.evaluate(() => chrome.storage.local.set({ activeLanguage: 'es' }));
+  await expect.poll(() => langs.includes('es'), { timeout: 20_000 }).toBe(true);
+  // Nothing went to the wrong record.
+  await page.goto('about:blank');
+  await page.waitForTimeout(500);
+  const stored = await worker.evaluate(() => chrome.storage.local.get(['learner:es', 'learner:fr']));
+  expect(stored['learner:fr']).toBeDefined();
+});
+
+test('old single-language data is moved under the French keys the first time the extension is used', async () => {
+  const id = new URL(worker.url()).host;
+  const legacy = { version: 1, totalSecs: 500, gems: 7, seen: { howItWorks: false } };
+  const learner = { wordsParsed: 123 * 8400, credit: 0, ticks: 0, ledger: [], window: [], lastPartialEnd: null, lemmaCounts: { a: 3 }, rng: 1 };
+  await worker.evaluate(({ legacy, learner }) => chrome.storage.local.set({ progress: legacy, learner }), { legacy, learner });
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${id}/popup.html`);
+  // Any progress action starts the move, and lands on the French record.
+  await page.evaluate(() => chrome.runtime.sendMessage({ type: 'subtitle-learning:progress', action: { type: 'seenHowItWorks' } }));
+
+  const stored = await worker.evaluate(() => chrome.storage.local.get(['progress', 'learner', 'progress:fr', 'learner:fr', 'activeLanguage']));
+  expect(stored.progress).toBeUndefined();
+  expect(stored.learner).toBeUndefined();
+  expect(stored['progress:fr']).toMatchObject({ totalSecs: 500, gems: 7, seen: { howItWorks: true } });
+  expect(stored['learner:fr']).toEqual(learner);
+  expect(stored.activeLanguage).toBe('fr');
 });

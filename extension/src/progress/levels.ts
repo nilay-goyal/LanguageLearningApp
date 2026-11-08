@@ -1,58 +1,56 @@
-// XP and levels. This is engagement progress: how much the learner has watched. It is separate from the
-// language level (the S6r "hour") that decides how much French appears.
-//
-// The curve is a placeholder to tune with real use. It is set so level 14 needs 500 XP to reach 15, and at
-// 10 XP a minute Bloom (level 20) is about six hours of watching from level 14, matching the Journey screen.
+// Levels. A level is time spent watching in the language being learned (Journey screen, V10Journey). The first
+// hour counts in 15-minute steps so the first levels come quickly, then it is one level per extra hour:
+// level 2 at 15 min, 3 at 30 min, 4 at 45 min, 5 at 1 h, 6 at 2 h, 11 at 7 h.
+// This is engagement progress. It is separate from the language level (the S6r "hour") that decides how much of
+// the language appears.
 
 export type Stage = 'seed' | 'sprout' | 'bud' | 'bloom' | 'full';
 
-export const XP_PER_MINUTE = 10;
-export const MAX_LEVEL = 100;
+export const MAX_LEVEL = 300;
 
-/** XP needed to get from this level to the next. */
-export const xpToNext = (level: number): number => Math.round(100 + (400 / 13) * (level - 1));
+/** Seconds of watching at which a level is reached. */
+export function secsForLevel(level: number): number {
+  if (level <= 1) return 0;
+  return level <= 5 ? (level - 1) * 15 * 60 : (level - 4) * 3600;
+}
 
-/** Flower stage from a level: Seed 1-4, Sprout 5-9, Bud 10-19, Bloom 20-29, Full bloom 30 and up. */
+/** Flower stage from a level: Seed 1-4, Sprout 5-14, Bud 15-39, Bloom 40-99, Full bloom 100 and up. */
 export function stageForLevel(level: number): Stage {
-  return level >= 30 ? 'full' : level >= 20 ? 'bloom' : level >= 10 ? 'bud' : level >= 5 ? 'sprout' : 'seed';
+  return level >= 100 ? 'full' : level >= 40 ? 'bloom' : level >= 15 ? 'bud' : level >= 5 ? 'sprout' : 'seed';
 }
 
 export const STAGE_NAMES: Record<Stage, string> = { seed: 'Seed', sprout: 'Sprout', bud: 'Bud', bloom: 'Bloom', full: 'Full bloom' };
 
-/** The first level of each stage, for the Journey path. */
-export const STAGE_STARTS: Record<Stage, number> = { seed: 1, sprout: 5, bud: 10, bloom: 20, full: 30 };
+/** The first level of each stage, for the Journey map. */
+export const STAGE_STARTS: Record<Stage, number> = { seed: 1, sprout: 5, bud: 15, bloom: 40, full: 100 };
 
 export interface LevelInfo {
   level: number;
   stage: Stage;
-  /** XP earned inside this level, and what this level needs in total. */
+  /** Seconds watched inside this level, and what this level takes in total. */
   into: number;
   needs: number;
-  /** XP still to go for the next level. */
+  /** Seconds still to go for the next level. */
   left: number;
   /** 0 to 1 through this level. */
   fraction: number;
 }
 
-export function levelInfo(xp: number): LevelInfo {
+/** The level for a total of seconds watched. */
+export function levelInfo(totalSecs: number): LevelInfo {
+  const secs = Math.max(0, totalSecs);
   let level = 1;
-  let rest = Math.max(0, Math.floor(xp));
-  while (level < MAX_LEVEL && rest >= xpToNext(level)) {
-    rest -= xpToNext(level);
-    level++;
-  }
-  const needs = xpToNext(level);
-  return { level, stage: stageForLevel(level), into: rest, needs, left: Math.max(0, needs - rest), fraction: Math.min(1, rest / needs) };
+  while (level < MAX_LEVEL && secs >= secsForLevel(level + 1)) level++;
+  const start = secsForLevel(level);
+  const needs = secsForLevel(level + 1) - start;
+  const into = secs - start;
+  return { level, stage: stageForLevel(level), into, needs, left: Math.max(0, needs - into), fraction: Math.min(1, into / needs) };
 }
 
-/** Total XP at the start of a level. */
-export function xpAtLevel(level: number): number {
-  let total = 0;
-  for (let l = 1; l < level; l++) total += xpToNext(l);
-  return total;
-}
+/** Whole minutes still to watch, rounded up, for "40 min to Lvl 12". */
+export const minutesLeft = (info: LevelInfo): number => Math.max(1, Math.ceil(info.left / 60));
 
-/** Roughly how many hours of watching until a level, for "Bloom in ~6 h". */
-export function hoursToLevel(xp: number, level: number): number {
-  return Math.max(0, xpAtLevel(level) - xp) / (XP_PER_MINUTE * 60);
+/** Hours of watching until a level, for "Bloom in ~6 h". */
+export function hoursToLevel(totalSecs: number, level: number): number {
+  return Math.max(0, secsForLevel(level) - totalSecs) / 3600;
 }

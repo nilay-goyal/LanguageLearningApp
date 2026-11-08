@@ -3,6 +3,7 @@
 import type { RunUnit } from '../subtitles/ttml';
 import type { Block } from './display';
 import { FEEDBACK_CSS, FeedbackCard, type FeedbackStage } from './FeedbackCard';
+import { SubtitlePrompt, type SubtitlePromptProps } from './SubtitlePrompt';
 import { EndCard, type EndCardProps } from './EndCard';
 import { HoverLayer, type HoverProps } from './HoverCard';
 
@@ -44,6 +45,8 @@ export interface CaptionProps {
   toast?: string;
   /** The question after an episode, when one is showing. */
   feedback?: { stage: FeedbackStage; onEnjoy(value: 1 | 2 | 3 | 4 | 5): void; onFollow(value: 'yes' | 'mostly' | 'no'): void } | null;
+  /** "Turn on English subtitles", on services where the viewer has to. */
+  subtitlePrompt?: SubtitlePromptProps | null;
 }
 
 export const CAPTION_CSS = `
@@ -87,7 +90,7 @@ export const CAPTION_CSS = `
 ${FEEDBACK_CSS}
 `;
 
-export function Caption({ blocks, box, style, debug, toast, feedback, product, hover, endCard, onWord, onWordLeave }: CaptionProps) {
+export function Caption({ blocks, box, style, debug, toast, feedback, subtitlePrompt, product, hover, endCard, onWord, onWordLeave }: CaptionProps) {
   const fontSize = `${Math.min(72, Math.max(14, box.height * style.fontRatio))}px`;
   const active = hover ? unitKey(hover.state.unit) : null;
   return (
@@ -133,6 +136,7 @@ export function Caption({ blocks, box, style, debug, toast, feedback, product, h
       ))}
       {hover && <HoverLayer {...hover} />}
       {endCard && <EndCard {...endCard} />}
+      {subtitlePrompt && <SubtitlePrompt {...subtitlePrompt} />}
       {toast && <div class="toast" data-testid="toast">{toast}</div>}
       {feedback && <FeedbackCard stage={feedback.stage} onEnjoy={feedback.onEnjoy} onFollow={feedback.onFollow} />}
       {debug && <div class="debug" data-testid="debug-label">{debug}</div>}

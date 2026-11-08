@@ -1,13 +1,20 @@
 // How the learner's progress changes. Every function takes the current record and returns a new one, so
 // the background script can apply updates one at a time and the whole thing can be tested without a browser.
+import type { ServiceId } from '../platforms/types';
 import { unitKey } from '../study/exposure';
 import { CHALLENGE_SECS, challengeDone, newChallenge, PRIZE_GEMS } from './challenge';
 import { addDays, dayKey, monthKey } from './dates';
-import { levelInfo, XP_PER_MINUTE } from './levels';
+import { levelInfo } from './levels';
+import { emptyMilestones, markCheckStar, markGoalStars, noteStreak, noteWords, recordLevels, streakAfterGoal, streakAlive } from './milestones';
+import { applyCheck, applySeen, type ShownWord } from './words';
 import type { AccessoryId, Onboarding, Progress, Quest, QuestId, SavedWord } from './types';
 import { itemById, startingOwned, syncUnlocks, tapAccessory, type TapResult } from './wardrobe';
 
 export const DEFAULT_GOAL_MIN = 20;
+/** The services ticked when the card first opens (V9Services). */
+export const DEFAULT_SERVICES: ServiceId[] = ['netflix', 'prime'];
+/** The cards in onboarding, counting the sign-up card. */
+export const ONBOARDING_CARDS = 7;
 export const SAVE_QUEST_TARGET = 5;
 export const CHECK_QUEST_TARGET = 3;
 export const QUEST_REWARDS: Record<QuestId, number> = { goal: 10, save: 5, check: 15 };
@@ -26,7 +33,6 @@ export function newProgress(now: number): Progress {
     version: 1,
     installedAt: now,
     onboarding: null,
-    xp: 0,
     gems: 0,
     streak: { count: 0, lastDay: null },
     secsByDay: {},
@@ -35,6 +41,9 @@ export function newProgress(now: number): Progress {
     knownByDay: {},
     understoodByDay: {},
     saved: [],
+    levels: {},
+    milestones: emptyMilestones(),
+    words: {},
     quests: { day: dayKey(now), items: freshQuests(DEFAULT_GOAL_MIN) },
     challenge: newChallenge(now, owned),
     owned,
@@ -85,21 +94,23 @@ export interface WatchExtra {
   known?: number;
   /** How many words are known right now. */
   knownWords?: number;
+  /** Each word shown since the last report, with how many times. */
+  words?: ShownWord[];
 }
 
-/** Time spent today counts toward the goal, the streak, the goal quest and XP. Watching also counts toward the challenge. */
+/** Time spent today counts toward the goal, the streak and the goal quest. Watching also counts toward the challenge and the level. */
 function addActive(p: Progress, secs: number, now: number, watching: boolean, extra: WatchExtra = {}): Progress {
   if (!(secs > 0)) return p;
   let next = ensureCurrent(p, now);
   const day = dayKey(now);
   const total = (next.secsByDay[day] ?? 0) + secs;
-  let streak = next.streak;
-  if (total >= goalMinutes(next) * 60 && streak.lastDay !== day) {
-    streak = { count: streak.lastDay === addDays(day, -1) ? streak.count + 1 : 1, lastDay: day };
-  }
+  const streakBefore = next.streak;
+  const levelBefore = levelInfo(next.totalSecs).level;
+  const goalMet = total >= goalMinutes(next) * 60;
+  // A missed day is covered by a streak freeze, if there is one.
+  const streak = goalMet && streakBefore.lastDay !== day ? streakAfterGoal(streakBefore, day) : streakBefore;
   next = {
     ...next,
-    xp: next.xp + (secs / 60) * XP_PER_MINUTE,
     streak,
     secsByDay: pruneDays({ ...next.secsByDay, [day]: total }, day),
     challenge: watching ? { ...next.challenge, secs: next.challenge.secs + secs } : next.challenge,
@@ -107,6 +118,7 @@ function addActive(p: Progress, secs: number, now: number, watching: boolean, ex
   if (watching) {
     const seen = next.understoodByDay[day] ?? { shown: 0, known: 0 };
     const shown = Math.max(0, Math.floor(extra.shown ?? 0));
+    next = applySeen(next, extra.words ?? [], now);
     next = {
       ...next,
       totalSecs: next.totalSecs + secs,
@@ -116,7 +128,10 @@ function addActive(p: Progress, secs: number, now: number, watching: boolean, ex
     };
   }
   next = withQuest(next, 'goal', (q) => ({ ...q, progress: Math.min(q.target, total / 60) }));
-  return syncUnlocks(next, levelInfo(next.xp).level);
+  next = recordLevels(next, levelBefore, day);
+  if (goalMet) next = markGoalStars(next, day);
+  next = noteStreak(next, streakBefore);
+  return syncUnlocks(next, levelInfo(next.totalSecs).level);
 }
 
 /** Seconds of French captions watched. Called every half minute or so from the Netflix page. */
@@ -129,8 +144,7 @@ export const minutesToday = (p: Progress, now: number): number => Math.floor(sec
 
 /** The streak as it stands: it still shows if today hasn't been done yet, and is gone after a missed day. */
 export function streakNow(p: Progress, now: number): number {
-  const today = dayKey(now);
-  return p.streak.lastDay === today || p.streak.lastDay === addDays(today, -1) ? p.streak.count : 0;
+  return streakAlive(p.streak, dayKey(now)) ? p.streak.count : 0;
 }
 
 /** Minutes still to watch today to keep the streak, or 0 if today is done. */
@@ -203,12 +217,14 @@ export function saveWord(p: Progress, word: { french: string; english: string },
   let next = ensureCurrent(p, now);
   next = { ...next, saved: [...next.saved, { french: word.french, english: word.english, savedAt: now, lastReviewed: null }] };
   next = withQuest(next, 'save', (q) => ({ ...q, progress: Math.min(q.target, q.progress + 1) }));
-  return { progress: next, added: true };
+  return { progress: noteWords(next), added: true };
 }
 
 /** An answer in an end-of-episode quick check. Only right answers count toward the quest. */
-export function recordCheck(p: Progress, correct: boolean, now: number): Progress {
-  const next = ensureCurrent(p, now);
+export function recordCheck(p: Progress, correct: boolean, now: number, word?: { french: string; english: string }): Progress {
+  let next = ensureCurrent(p, now);
+  if (word) next = applyCheck(next, word, correct, now);
+  if (correct) next = markCheckStar(next, dayKey(now));
   return correct ? withQuest(next, 'check', (q) => ({ ...q, progress: Math.min(q.target, q.progress + 1) })) : next;
 }
 
@@ -268,11 +284,16 @@ export function completeWatering(p: Progress, results: { word: SavedWord; gotIt:
     // A word that didn't stick wilts again a day later, so it comes back sooner.
     return { ...w, lastReviewed: gotIt ? now : now - (WILT_DAYS - 1) * DAY_MS };
   });
-  return addActive({ ...p, saved }, WATER_SECS, now, false);
+  // Each answer also moves the word's strength.
+  const strengthened = results.reduce((acc, r) => applyCheck(acc, r.word, r.gotIt, now), { ...p, saved });
+  return addActive(strengthened, WATER_SECS, now, false);
 }
 
 export function setOnboarding(p: Progress, answers: Partial<Onboarding>, now: number): Progress {
-  const onboarding: Onboarding = { language: 'fr', levelId: 'none', startHour: 0, goalMin: DEFAULT_GOAL_MIN, nudge: true, done: false, ...p.onboarding, ...answers };
+  const before = p.onboarding;
+  const onboarding: Onboarding = { language: 'fr', levelId: 'none', startHour: 0, goalMin: DEFAULT_GOAL_MIN, nudge: true, services: DEFAULT_SERVICES, step: 0, done: false, ...before, ...answers };
+  // Going back and answering again never loses how far they got, and finishing means every card is done.
+  onboarding.step = answers.done ? ONBOARDING_CARDS : Math.max(before?.step ?? 0, answers.step ?? 0);
   let next: Progress = { ...p, onboarding };
   // A changed goal changes today's goal quest target too.
   if (answers.goalMin !== undefined) {

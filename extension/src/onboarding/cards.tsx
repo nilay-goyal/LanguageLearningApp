@@ -1,8 +1,11 @@
-// The five onboarding cards, recreated from design/handoff/screens/V5*.dc.html. Sizes, colours and copy are
+// The six onboarding cards, recreated from design/handoff/screens/V9*.dc.html and V10Path.dc.html. Sizes, colours and copy are
 // the design's. Each card is 360 x 600 and receives what it needs; the page above keeps the answers.
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { ChevronsIcon, COLOR, css, Dots, FONT, PillButton } from '../ui';
+import { LANGUAGE_INFO, type Language } from '../languages';
+import type { ServiceId } from '../platforms/types';
+import { levelInfo } from '../progress/levels';
+import { CircleButton, COLOR, css, Dots, FONT } from '../ui';
 import { LEVEL_START_HOURS, project } from './projection';
 
 // ---- Shared pieces ----
@@ -39,12 +42,16 @@ interface Tone {
 }
 const LIGHT_ON_COLOUR: Tone = { backBg: 'rgba(18,18,18,0.08)', stroke: COLOR.ink, track: 'rgba(18,18,18,0.12)', fill: COLOR.ink };
 
-/** Back button, a progress bar and "n/5". */
-function TopBar({ step, onBack, tone = LIGHT_ON_COLOUR }: { step: number; onBack: () => void; tone?: Tone }) {
+/** How many cards there are. */
+export const CARD_COUNT = 6;
+
+/** Back button, a progress bar and "n/6". */
+export function TopBar({ step, total = CARD_COUNT, onBack, tone = LIGHT_ON_COLOUR }: { step: number; total?: number; onBack: () => void; tone?: Tone }) {
   return (
     <div style={css({ display: 'flex', alignItems: 'center', gap: 16, position: 'relative' })}>
       <button
         type="button"
+        className="b"
         aria-label="Back"
         onClick={onBack}
         style={css({ width: 44, height: 44, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: tone.backBg, border: 'none', padding: 0, cursor: 'pointer' })}
@@ -53,10 +60,10 @@ function TopBar({ step, onBack, tone = LIGHT_ON_COLOUR }: { step: number; onBack
           <path d="M11 4L6 9l5 5" stroke={tone.stroke} stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
       </button>
-      <div role="img" aria-label={`Step ${step} of 5`} style={css({ flex: 1, height: 8, borderRadius: 4, background: tone.track, overflow: 'hidden' })}>
-        <div style={css({ width: `${step * 20}%`, height: '100%', background: tone.fill, borderRadius: 4 })} />
+      <div role="img" aria-label={`Step ${step} of ${total}`} style={css({ flex: 1, height: 8, borderRadius: 4, background: tone.track, overflow: 'hidden' })}>
+        <div style={css({ width: `${Math.round((step / total) * 100)}%`, height: '100%', background: tone.fill, borderRadius: 4 })} />
       </div>
-      <span style={css({ fontSize: 13, fontWeight: 500 })}>{step}/5</span>
+      <span style={css({ fontSize: 13, fontWeight: 500 })}>{step}/{total}</span>
     </div>
   );
 }
@@ -145,8 +152,8 @@ export function HookCard({ onNext }: { onNext: () => void }) {
       </svg>
 
       <div style={css({ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 12, alignItems: 'center', width: '100%' })}>
-        <Dots count={5} index={0} />
-        <PillButton label="Let's go" onClick={onNext} testId="hook-next" />
+        <Dots count={CARD_COUNT} index={0} />
+        <CircleButton label="Let's go" onClick={onNext} circle={COLOR.tangerine} testId="hook-next" />
       </div>
     </Frame>
   );
@@ -159,13 +166,13 @@ export interface LanguageOption {
   native: string;
   en: string;
   width: string;
-  /** Only French can be picked for now. */
+  /** French and Spanish can be picked. The others are on the way. */
   available: boolean;
 }
 
 export const LANGUAGES: LanguageOption[] = [
   { code: 'fr', native: 'Français', en: 'French', width: 'calc(50% - 4px)', available: true },
-  { code: 'es', native: 'Español', en: 'Spanish', width: 'calc(50% - 4px)', available: false },
+  { code: 'es', native: 'Español', en: 'Spanish', width: 'calc(50% - 4px)', available: true },
   { code: 'ja', native: '日本語', en: 'Japanese', width: 'calc(38% - 4px)', available: false },
   { code: 'it', native: 'Italiano', en: 'Italian', width: 'calc(62% - 4px)', available: false },
   { code: 'ko', native: '한국어', en: 'Korean', width: 'calc(62% - 4px)', available: false },
@@ -176,9 +183,9 @@ export const LANGUAGES: LanguageOption[] = [
 
 const BLUE_TONE: Tone = { backBg: 'rgba(255,255,255,0.14)', stroke: COLOR.white, track: 'rgba(255,255,255,0.2)', fill: COLOR.sun };
 
-export function LanguageCard({ onBack, onNext, onInterest }: { onBack: () => void; onNext: () => void; onInterest: (code: string) => void }) {
+export function LanguageCard({ picked, onPick, onBack, onNext, onInterest }: { picked: Language; onPick: (code: Language) => void; onBack: () => void; onNext: () => void; onInterest: (code: string) => void }) {
   const [noted, setNoted] = useState<string | null>(null);
-  const chosen = LANGUAGES[0]!;
+  const chosen = LANGUAGES.find((l) => l.code === picked) ?? LANGUAGES[0]!;
 
   return (
     <Frame background={COLOR.cobalt} color={COLOR.white} testId="card-language">
@@ -195,16 +202,19 @@ export function LanguageCard({ onBack, onNext, onInterest }: { onBack: () => voi
 
       <div style={css({ display: 'flex', flexWrap: 'wrap', gap: 8, position: 'relative' })}>
         {LANGUAGES.map((l) => {
-          const picked = l.available;
+          const isPicked = l.code === picked;
           return (
             <button
               key={l.code}
               type="button"
               data-testid={`lang-${l.code}`}
-              aria-pressed={l.available ? 'true' : 'false'}
+              aria-pressed={isPicked ? 'true' : 'false'}
               title={l.available ? undefined : "Tap to be told when it's ready"}
               onClick={() => {
-                if (!l.available) {
+                if (l.available) {
+                  onPick(l.code as Language);
+                  setNoted(null);
+                } else {
                   setNoted(l.code);
                   onInterest(l.code);
                 }
@@ -221,17 +231,17 @@ export function LanguageCard({ onBack, onNext, onInterest }: { onBack: () => voi
                 padding: '8px 14px',
                 borderRadius: 22,
                 fontFamily: FONT.body,
-                cursor: l.available ? 'default' : 'pointer',
+                cursor: 'pointer',
                 textAlign: 'left',
                 position: 'relative',
                 border: 'none',
-                ...(picked
+                ...(isPicked
                   ? { background: COLOR.sun, color: COLOR.ink, transform: 'rotate(-2deg)' }
-                  : { background: 'rgba(255,255,255,0.06)', color: COLOR.white }),
+                  : { background: 'rgba(255,255,255,0.12)', color: COLOR.white }),
               })}
             >
               <span lang={l.code} style={css({ fontFamily: FONT.display, fontSize: 19, fontWeight: 600, letterSpacing: '-0.4px', lineHeight: 1.1 })}>{l.native}</span>
-              <span style={css({ fontSize: 12, opacity: l.available ? 0.75 : 0.95 })}>{l.en}</span>
+              <span style={css({ fontSize: 12, opacity: isPicked ? 0.75 : 1 })}>{l.en}</span>
               {!l.available && (
                 <span style={css({ position: 'absolute', bottom: 9, right: 8, fontSize: 9, fontWeight: 700, borderRadius: 999, padding: '2px 6px', background: COLOR.white, color: COLOR.cobalt })}>Soon</span>
               )}
@@ -249,13 +259,109 @@ export function LanguageCard({ onBack, onNext, onInterest }: { onBack: () => voi
       </div>
 
       <div style={css({ marginTop: 'auto', position: 'relative' })}>
-        <PillButton label={`Learn ${chosen.en}`} onClick={onNext} background={COLOR.white} color={COLOR.ink} icon={<ChevronsIcon color={COLOR.ink} />} testId="language-next" />
+        <CircleButton label={`Learn ${chosen.en}`} onClick={onNext} circle={COLOR.sun} testId="language-next" />
       </div>
     </Frame>
   );
 }
 
-// ---- 3. Level ----
+// ---- 3. Where do you watch ----
+
+export interface ServiceOption {
+  id: ServiceId;
+  name: string;
+  note: string;
+  width: string;
+  /** Shown but can't be picked yet. */
+  soon?: boolean;
+}
+
+/** The order and widths are the design's (V9Services). YouTube is drawn as "Coming soon". */
+export const SERVICES: ServiceOption[] = [
+  { id: 'netflix', name: 'Netflix', note: 'Ready to go', width: 'calc(44% - 4px)' },
+  { id: 'prime', name: 'Prime Video', note: 'Needs English subtitles', width: 'calc(56% - 4px)' },
+  { id: 'crave', name: 'Crave', note: 'Needs English subtitles', width: 'calc(56% - 4px)' },
+  { id: 'youtube', name: 'YouTube', note: 'Coming soon', width: 'calc(44% - 4px)', soon: true },
+];
+
+const CORAL_TONE: Tone = { backBg: 'rgba(18,18,18,0.08)', stroke: COLOR.ink, track: 'rgba(18,18,18,0.12)', fill: COLOR.ink };
+
+export function ServicesCard({ picked, onToggle, onBack, onNext }: { picked: ServiceId[]; onToggle: (id: ServiceId) => void; onBack: () => void; onNext: () => void }) {
+  return (
+    <Frame background={COLOR.coral} testId="card-services">
+      <TopBar step={3} onBack={onBack} tone={CORAL_TONE} />
+      <h1 style={css({ margin: '20px 0 6px', fontFamily: FONT.display, fontWeight: 600, fontSize: 32, lineHeight: 1.05, letterSpacing: '-1px' })}>Where do you watch?</h1>
+      <p style={css({ margin: '0 0 16px', fontSize: 14, lineHeight: 1.4 })}>Pick all that apply. We switch on by ourselves on each one.</p>
+      <div role="group" aria-label="Where you watch" style={css({ display: 'flex', flexWrap: 'wrap', gap: 8 })}>
+        {SERVICES.map((s) => {
+          const on = picked.includes(s.id);
+          return (
+            <button
+              key={s.id}
+              type="button"
+              className="b"
+              data-testid={`service-${s.id}`}
+              aria-pressed={on ? 'true' : 'false'}
+              aria-disabled={s.soon ? 'true' : undefined}
+              onClick={() => {
+                if (!s.soon) onToggle(s.id);
+              }}
+              style={css({
+                width: s.width,
+                minHeight: 74,
+                boxSizing: 'border-box',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'flex-start',
+                justifyContent: 'center',
+                gap: 3,
+                padding: '10px 16px',
+                borderRadius: 26,
+                border: 'none',
+                fontFamily: FONT.body,
+                textAlign: 'left',
+                color: COLOR.ink,
+                cursor: s.soon ? 'default' : 'pointer',
+                ...(on ? { background: COLOR.sun, transform: `rotate(${s.id === 'prime' ? 2 : -2}deg)` } : { background: 'rgba(255,255,255,0.4)' }),
+                ...(s.soon ? { opacity: 0.6 } : {}),
+              })}
+            >
+              <span style={css({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 6 })}>
+                <span style={css({ fontFamily: FONT.display, fontSize: 21, fontWeight: 600, letterSpacing: '-0.4px', lineHeight: 1.1 })}>{s.name}</span>
+                {on && (
+                  <span style={css({ width: 22, height: 22, flex: 'none', borderRadius: '50%', background: COLOR.ink, display: 'flex', alignItems: 'center', justifyContent: 'center' })}>
+                    <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
+                      <path d="M2.5 6.2l2.3 2.3 4.7-5" stroke={COLOR.white} stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                )}
+              </span>
+              <span style={css({ fontSize: 12, opacity: 0.8 })}>{s.note}</span>
+            </button>
+          );
+        })}
+      </div>
+      <svg width="140" height="120" viewBox="0 0 120 120" aria-hidden="true" style={css({ position: 'absolute', right: -24, bottom: 74 })}>
+        <g fill={COLOR.ink} stroke={COLOR.ink} stroke-width="5">
+          <circle cx="60" cy="32" r="26" /><circle cx="88" cy="60" r="26" /><circle cx="60" cy="88" r="26" /><circle cx="32" cy="60" r="26" />
+        </g>
+        <g fill={COLOR.tangerine}>
+          <circle cx="60" cy="32" r="26" /><circle cx="88" cy="60" r="26" /><circle cx="60" cy="88" r="26" /><circle cx="32" cy="60" r="26" /><circle cx="60" cy="60" r="31" />
+        </g>
+        <circle cx="49" cy="56" r="7.5" fill={COLOR.white} stroke={COLOR.ink} stroke-width="2" /><circle cx="50.5" cy="57" r="3.6" fill={COLOR.ink} />
+        <circle cx="71" cy="56" r="7.5" fill={COLOR.white} stroke={COLOR.ink} stroke-width="2" /><circle cx="72.5" cy="57" r="3.6" fill={COLOR.ink} />
+        <path d="M51 70 Q60 78 69 70" stroke={COLOR.ink} stroke-width="2.6" fill="none" stroke-linecap="round" />
+        <circle cx="41" cy="69" r="4" fill={COLOR.pink} /><circle cx="79" cy="69" r="4" fill={COLOR.pink} />
+        <g transform="rotate(-12 64 20)"><ellipse cx="64" cy="20" rx="30" ry="11" fill={COLOR.ink} /><circle cx="67" cy="8" r="4" fill={COLOR.ink} /></g>
+      </svg>
+      <div style={css({ marginTop: 'auto', position: 'relative' })}>
+        <CircleButton label="Continue" onClick={onNext} circle={COLOR.sun} disabled={picked.length === 0} testId="services-next" />
+      </div>
+    </Frame>
+  );
+}
+
+// ---- 4. Level ----
 
 export interface LevelOption {
   id: string;
@@ -266,21 +372,33 @@ export interface LevelOption {
 }
 
 export const LEVELS: LevelOption[] = [
-  { id: 'none', label: 'Nothing yet', sub: 'Bonjour is about it', mix: '5% French', color: COLOR.coral },
-  { id: 'few', label: 'A few words', sub: 'I could order a croissant', mix: '15%', color: COLOR.tangerine },
-  { id: 'basic', label: 'Basic conversations', sub: 'I get by on holiday', mix: '30%', color: COLOR.sun },
-  { id: 'shows', label: 'I follow some shows', sub: 'With subtitles, mostly', mix: '50%', color: COLOR.cobalt },
+  { id: 'none', label: 'Nothing yet', sub: '', mix: '5%', color: COLOR.coral },
+  { id: 'few', label: 'A few words', sub: '', mix: '15%', color: COLOR.tangerine },
+  { id: 'basic', label: 'Basic conversations', sub: '', mix: '30%', color: COLOR.sun },
+  { id: 'shows', label: 'I follow some shows', sub: '', mix: '50%', color: COLOR.cobalt },
 ];
 
-export function LevelCard({ picked, onPick, onBack, onNext }: { picked: string; onPick: (id: string) => void; onBack: () => void; onNext: () => void }) {
+/** The four answers, worded for a language: its own examples, and its name on the first. */
+export function levelOptions(language: Language): LevelOption[] {
+  const { name, levelLines } = LANGUAGE_INFO[language];
+  return LEVELS.map((o) => ({ ...o, sub: levelLines[o.id as keyof typeof levelLines], mix: o.id === 'none' ? `${o.mix} ${name}` : o.mix }));
+}
+
+/**
+ * The level card, for any language: its name and example words come from `language`. `bar` and `cta` are for when
+ * it is the second step of adding a language (V8LevelSpanish: step 2 of 2, button "Start Spanish").
+ */
+export function LevelCard({ language, picked, onPick, onBack, onNext, bar, cta = 'Continue' }: { language: Language; picked: string; onPick: (id: string) => void; onBack: () => void; onNext: () => void; bar?: { step: number; total: number }; cta?: string }) {
+  const name = LANGUAGE_INFO[language].name;
+  const options = levelOptions(language);
   return (
     <Frame background={COLOR.lilac} testId="card-level">
-      <TopBar step={3} onBack={onBack} />
-      <h1 style={css({ margin: '20px 0 6px', fontFamily: FONT.display, fontWeight: 600, fontSize: 32, lineHeight: 1.05, letterSpacing: '-1px' })}>How much French do you know?</h1>
-      <p style={css({ margin: '0 0 14px', fontSize: 14, lineHeight: 1.4 })}>We'll set how many words turn French. You can change it anytime.</p>
+      <TopBar step={bar?.step ?? 4} total={bar?.total} onBack={onBack} />
+      <h1 style={css({ margin: '20px 0 6px', fontFamily: FONT.display, fontWeight: 600, fontSize: 32, lineHeight: 1.05, letterSpacing: '-1px' })}>How much {name} do you know?</h1>
+      <p style={css({ margin: '0 0 14px', fontSize: 14, lineHeight: 1.4 })}>We'll set how many words turn {name}. You can change it anytime.</p>
 
       <div style={css({ display: 'flex', flexDirection: 'column', gap: 8 })}>
-        {LEVELS.map((o) => {
+        {options.map((o) => {
           const on = picked === o.id;
           return (
             <button
@@ -332,13 +450,13 @@ export function LevelCard({ picked, onPick, onBack, onNext }: { picked: string; 
       </svg>
 
       <div style={css({ marginTop: 'auto', position: 'relative' })}>
-        <PillButton label="Continue" onClick={onNext} testId="level-next" />
+        <CircleButton label={cta} onClick={onNext} circle={COLOR.tangerine} testId="level-next" />
       </div>
     </Frame>
   );
 }
 
-// ---- 4. Goal ----
+// ---- 5. Goal ----
 
 const GOAL_HINTS: Record<number, string> = {
   10: 'A few scenes. Easy to keep up on busy days.',
@@ -404,7 +522,7 @@ export function GoalCard({ minutes, nudge, onMinutes, onNudge, onBack, onNext }:
   const reduced = prefersReducedMotion();
   return (
     <Frame background={COLOR.pink} testId="card-goal">
-      <TopBar step={4} onBack={onBack} />
+      <TopBar step={5} onBack={onBack} />
       <h1 style={css({ margin: '18px 0 0', fontFamily: FONT.display, fontWeight: 600, fontSize: 36, lineHeight: 1.06, letterSpacing: '-1.1px' })}>
         I'll watch{' '}
         <span style={css({ display: 'inline-flex', alignItems: 'center', gap: 8, verticalAlign: 'middle', background: COLOR.ink, color: COLOR.sun, borderRadius: 999, padding: '3px 14px 3px 7px', fontSize: 25, letterSpacing: '-0.6px', marginBottom: 4 })}>
@@ -478,71 +596,196 @@ export function GoalCard({ minutes, nudge, onMinutes, onNudge, onBack, onNext }:
       </div>
 
       <div style={css({ marginTop: 'auto' })}>
-        <PillButton label="That's my goal" onClick={onNext} testId="goal-next" />
+        <CircleButton label="That's my goal" onClick={onNext} circle={COLOR.tangerine} testId="goal-next" />
       </div>
     </Frame>
   );
 }
 
-// ---- 5. Path ----
+// ---- 6. Your path ----
 
 const PATH_TONE: Tone = { backBg: 'rgba(18,18,18,0.1)', stroke: COLOR.ink, track: 'rgba(18,18,18,0.15)', fill: COLOR.ink };
-const S = 0.82;
-const p2 = (n: number) => Math.round(n * S * 100) / 100;
 
-function Sticker({ background, rotate, week, title, position }: { background: string; rotate: number; week: string; title: string; position: Record<string, number> }) {
+/** The blue pot every stage card stands its flower in. */
+function Pot() {
   return (
-    <div style={css({ position: 'absolute', ...position, transform: `rotate(${rotate}deg)`, background, border: `${p2(2)}px solid ${COLOR.ink}`, borderRadius: p2(22), padding: `${p2(10)}px ${p2(16)}px` })}>
-      <div style={css({ fontSize: p2(11), fontWeight: 600, opacity: 0.75, textTransform: 'uppercase', letterSpacing: `${p2(0.6)}px` })}>{week}</div>
-      <div style={css({ fontFamily: FONT.display, fontSize: p2(19), fontWeight: 700 })}>{title}</div>
+    <>
+      <path d="M30 92 H90 L84 118 H36 Z" fill={COLOR.cobalt} stroke={COLOR.ink} stroke-width="3" stroke-linejoin="round" />
+      <rect x="26" y="84" width="68" height="12" rx="4" fill={COLOR.cobalt} stroke={COLOR.ink} stroke-width="3" />
+    </>
+  );
+}
+
+/** A seed in its pot: how the flower looks before anything has grown. */
+export function Seed({ size = 76 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 120 120" aria-hidden="true">
+      <ellipse cx="60" cy="80" rx="12" ry="9" fill="#C98A4B" stroke={COLOR.ink} stroke-width="2.5" />
+      <Pot />
+    </svg>
+  );
+}
+
+function Sprout() {
+  return (
+    <svg width="76" height="76" viewBox="0 0 120 120" aria-hidden="true">
+      <path d="M60 84 V54" stroke={COLOR.ink} stroke-width="3" stroke-linecap="round" />
+      <path d="M60 72 C51 62 41 64 39 71 C48 76 55 76 60 72Z" fill={COLOR.leaf} stroke={COLOR.ink} stroke-width="2.5" />
+      <g transform="translate(32 8) scale(0.4667)">
+        <g fill={COLOR.ink} stroke={COLOR.ink} stroke-width="5">
+          <circle cx="60" cy="32" r="26" /><circle cx="88" cy="60" r="26" /><circle cx="60" cy="88" r="26" /><circle cx="32" cy="60" r="26" />
+        </g>
+        <g fill={COLOR.tangerine}>
+          <circle cx="60" cy="32" r="26" /><circle cx="88" cy="60" r="26" /><circle cx="60" cy="88" r="26" /><circle cx="32" cy="60" r="26" /><circle cx="60" cy="60" r="31" />
+        </g>
+        <circle cx="49" cy="56" r="7.5" fill={COLOR.white} stroke={COLOR.ink} stroke-width="2" /><circle cx="50.5" cy="57" r="3.6" fill={COLOR.ink} />
+        <circle cx="71" cy="56" r="7.5" fill={COLOR.white} stroke={COLOR.ink} stroke-width="2" /><circle cx="72.5" cy="57" r="3.6" fill={COLOR.ink} />
+        <path d="M51 70 Q60 78 69 70" stroke={COLOR.ink} stroke-width="2.6" fill="none" stroke-linecap="round" />
+        <circle cx="41" cy="69" r="4" fill={COLOR.pink} /><circle cx="79" cy="69" r="4" fill={COLOR.pink} />
+      </g>
+      <Pot />
+    </svg>
+  );
+}
+
+const BLOOM_PETALS = [
+  [86, 36], [78.4, 54.4], [60, 62], [41.6, 54.4], [34, 36], [41.6, 17.6], [60, 10], [78.4, 17.6],
+] as const;
+
+function Bloom() {
+  return (
+    <svg width="96" height="96" viewBox="0 0 120 120" aria-hidden="true">
+      <path d="M60 84 V60" stroke={COLOR.ink} stroke-width="3" stroke-linecap="round" />
+      <g fill={COLOR.ink} stroke={COLOR.ink} stroke-width="5">{BLOOM_PETALS.map(([cx, cy]) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="15" />)}</g>
+      <g fill={COLOR.lilac}>{BLOOM_PETALS.map(([cx, cy]) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="15" />)}</g>
+      <circle cx="60" cy="36" r="22" fill={COLOR.sun} stroke={COLOR.ink} stroke-width="3" />
+      <path d="M50 32 Q54 27 58 32 M62 32 Q66 27 70 32" stroke={COLOR.ink} stroke-width="2.4" fill="none" stroke-linecap="round" />
+      <path d="M51 41 Q60 51 69 41 Z" fill={COLOR.ink} />
+      <Pot />
+    </svg>
+  );
+}
+
+interface StageProps {
+  label: string;
+  pct: number;
+  caption: string;
+  background: string;
+  flex?: number;
+  shift: number;
+  big?: boolean;
+  art: ComponentChildren;
+  testId: string;
+}
+
+function StageCard({ label, pct, caption, background, flex = 1, shift, big, art, testId }: StageProps) {
+  return (
+    <div data-testid={testId} style={css({ flex, display: 'flex', flexDirection: 'column', alignItems: 'center', background, border: `2px solid ${COLOR.ink}`, borderRadius: 24, padding: '10px 6px 12px', transform: shift ? `translateY(${shift}px)` : undefined })}>
+      <span style={css({ fontSize: 11, fontWeight: 700, letterSpacing: '0.4px', textTransform: 'uppercase' })}>{label}</span>
+      {art}
+      <span style={css({ fontFamily: FONT.display, fontSize: big ? 26 : 20, fontWeight: 700, letterSpacing: '-0.6px', lineHeight: 1 })}>{pct}%</span>
+      <span style={css({ fontSize: 11, textAlign: 'center', lineHeight: 1.25, marginTop: 3 })}>{caption}</span>
     </div>
   );
 }
 
-export function PathCard({ levelId, minutes, now, onBack, onFinish }: { levelId: string; minutes: number; now: number; onBack: () => void; onFinish: () => void }) {
+const chip = css({ fontSize: 12, fontWeight: 600, background: 'rgba(255,255,255,0.55)', borderRadius: 999, padding: '6px 11px' });
+
+export function PathCard({ language, levelId, minutes, now, onBack, onNext, nextLabel = 'Save my plan' }: { language: Language; levelId: string; minutes: number; now: number; onBack: () => void; onNext: () => void; nextLabel?: string }) {
   const est = project(LEVEL_START_HOURS[levelId] ?? 0, minutes, now);
+  const name = LANGUAGE_INFO[language].name;
+  // Time to the first levels is real: the first hour counts in 15-minute steps.
+  const tonight = levelInfo(minutes * 60).level;
   return (
     <Frame background={COLOR.tangerine} testId="card-path">
-      <TopBar step={5} onBack={onBack} tone={PATH_TONE} />
-      <p style={css({ margin: '18px 0 6px', fontSize: 12, fontWeight: 600, letterSpacing: '1px', textTransform: 'uppercase' })}>Your path</p>
-      <h1 style={css({ margin: 0, fontFamily: FONT.display, fontWeight: 600, fontSize: 29, lineHeight: 1.08, letterSpacing: '-0.8px' })}>
-        At {minutes} min a day, you'll follow about{' '}
-        <span data-testid="path-pct" style={css({ background: COLOR.ink, color: COLOR.sun, borderRadius: 14, padding: '0 10px' })}>{est.endPct}%</span> of an episode by {est.endLabel}.
+      <TopBar step={6} onBack={onBack} tone={PATH_TONE} />
+      <h1 className="e1" style={css({ margin: '18px 0 0', fontFamily: FONT.display, fontWeight: 600, fontSize: 33, lineHeight: 1.06, letterSpacing: '-1px' })}>
+        Watch this flower <span style={css({ display: 'inline-block', background: COLOR.ink, color: COLOR.sun, borderRadius: 999, padding: '0 14px 3px' })}>grow</span> with your {name}
       </h1>
-
-      <svg width="316" height="189" viewBox="0 0 384 230" role="img" aria-label={`Projected understanding rising from ${est.todayPct} percent today to ${est.endPct} percent by ${est.endLabel}`} style={css({ margin: '12px 0 0' })}>
-        <path d="M14 200 H370" stroke={COLOR.ink} stroke-opacity="0.25" stroke-width="1.5" stroke-dasharray="4 6" />
-        <path d="M20 186 C100 180 170 136 230 102 S320 68 340 62" stroke={COLOR.ink} stroke-width="4" fill="none" stroke-linecap="round" />
-        <circle cx="20" cy="186" r="8" fill={COLOR.white} stroke={COLOR.ink} stroke-width="3" />
-        <circle cx="160" cy="146" r="5" fill={COLOR.ink} /><circle cx="252" cy="92" r="5" fill={COLOR.ink} />
-        <text x="20" y="222" font-family="Inter, sans-serif" font-size="12" font-weight="600" fill={COLOR.ink}>Today · {est.todayPct}%</text>
-        <text x="150" y="222" font-family="Inter, sans-serif" font-size="12" fill={COLOR.ink} fill-opacity="0.7">{est.tickLabels[0]}</text>
-        <text x="244" y="222" font-family="Inter, sans-serif" font-size="12" fill={COLOR.ink} fill-opacity="0.7">{est.tickLabels[1]}</text>
-        <g transform="translate(0 62)">
-          <g fill={COLOR.sun} stroke={COLOR.ink} stroke-width="2.5">
-            <circle cx="356" cy="-14" r="15" /><circle cx="348" cy="0" r="15" /><circle cx="332" cy="0" r="15" /><circle cx="324" cy="-14" r="15" /><circle cx="332" cy="-28" r="15" /><circle cx="348" cy="-28" r="15" />
-          </g>
-          <circle cx="340" cy="-14" r="18" fill={COLOR.sun} />
-          <path d="M332 -17 Q335 -21 338 -17 M342 -17 Q345 -21 348 -17" stroke={COLOR.ink} stroke-width="2" fill="none" stroke-linecap="round" />
-          <path d="M334 -9 Q340 -2 346 -9" stroke={COLOR.ink} stroke-width="2" fill="none" stroke-linecap="round" />
-        </g>
-        <path d="M296 6 C297 13 300 16 307 17 C300 18 297 21 296 28 C295 21 292 18 285 17 C292 16 295 13 296 6Z" fill={COLOR.white} stroke={COLOR.ink} stroke-width="2" stroke-linejoin="round" />
-        <path d="M372 92 C373 97 375 99 380 100 C375 101 373 103 372 108 C371 103 369 101 364 100 C369 99 371 97 372 92Z" fill={COLOR.ink} />
-      </svg>
-
-      <p style={css({ margin: '6px 0 0', fontSize: 12, opacity: 0.75 })}>An estimate from your answers. It updates as you watch.</p>
-
-      <div style={css({ marginTop: 12, height: 124 })}>
-        <div role="group" aria-label="Milestones" style={css({ position: 'relative', height: p2(150), width: p2(384) })}>
-          <Sticker background={COLOR.white} rotate={-4} week="Week 1" title="Your first 100 words" position={{ left: 0, top: 0 }} />
-          <Sticker background={COLOR.sun} rotate={3} week="Month 1" title="A whole scene, no help" position={{ right: 0, top: p2(46) }} />
-          <Sticker background={COLOR.lilac} rotate={-1.5} week="Month 3" title="Laughing at the jokes" position={{ left: p2(22), top: p2(96) }} />
-        </div>
+      <p className="e2" style={css({ margin: '8px 0 0', fontSize: 14 })}>At {minutes} min a day, here's how much of an episode you'll follow.</p>
+      <div className="e3" style={css({ display: 'flex', alignItems: 'flex-end', gap: 8, marginTop: 30 })}>
+        <StageCard testId="path-today" label="Today" pct={est.todayPct} caption="Single words" background={COLOR.cream} shift={8} art={<Seed />} />
+        <StageCard testId="path-mid" label={est.midLabel} pct={est.midPct} caption="Simple scenes" background={COLOR.sun} shift={0} art={<Sprout />} />
+        <StageCard testId="path-end" label={est.endMonth} pct={est.endPct} caption={`${est.endPct}% of an episode`} background={COLOR.lilac} flex={1.25} shift={-14} big art={<Bloom />} />
       </div>
-
+      <div className="e4" role="group" aria-label="What to expect" style={css({ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 18 })}>
+        <span data-testid="path-level" style={chip}>Level {tonight} by tonight</span>
+        <span style={chip}>100 words in week 1</span>
+        <span style={chip}>An estimate</span>
+      </div>
       <div style={css({ marginTop: 'auto' })}>
-        <PillButton label="I'm in, pick my first show" onClick={onFinish} testId="path-finish" />
+        <CircleButton label={nextLabel} onClick={onNext} circle={COLOR.sun} testId="path-finish" />
       </div>
     </Frame>
+  );
+}
+
+// ---- 7. Sign up (switched off until accounts exist, see ACCOUNTS_ENABLED) ----
+
+const G_LOGO = (
+  <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+  </svg>
+);
+
+export function SignUpCard({ languageName, minutes, mode, onMode, onContinue }: { languageName: string; minutes: number; mode: 'up' | 'in'; onMode: (mode: 'up' | 'in') => void; onContinue: (method: 'google' | 'email') => void }) {
+  const up = mode === 'up';
+  return (
+    <section data-testid="card-signup" className="on-dark" style={css({ width: 360, height: 600, boxSizing: 'border-box', background: COLOR.cobalt, color: COLOR.white, borderRadius: 32, padding: '30px 22px 22px', display: 'flex', flexDirection: 'column', fontFamily: FONT.body, overflow: 'hidden', position: 'relative' })}>
+      <h1 style={css({ margin: 0, fontFamily: FONT.display, fontWeight: 600, fontSize: 40, lineHeight: 1.04, letterSpacing: '-1.3px' })}>
+        {up ? 'Save your' : 'Welcome'}{' '}
+        <span style={css({ display: 'inline-flex', alignItems: 'center', gap: 8, verticalAlign: 'middle', background: COLOR.sun, color: COLOR.ink, borderRadius: 999, padding: '4px 6px 4px 16px', fontFamily: FONT.body, fontSize: 16, fontWeight: 600, letterSpacing: 0, margin: '0 2px 6px' })}>
+          {up ? 'plan' : 'back'}
+          <span style={css({ width: 30, height: 30, borderRadius: '50%', background: COLOR.ink, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' })}>
+            <svg width="18" height="18" viewBox="0 0 22 22" aria-hidden="true">
+              <g fill={COLOR.ink} stroke={COLOR.ink} stroke-width="2.4"><circle cx="11" cy="5.6" r="4.6" /><circle cx="16.4" cy="11" r="4.6" /><circle cx="11" cy="16.4" r="4.6" /><circle cx="5.6" cy="11" r="4.6" /></g>
+              <g fill={COLOR.tangerine}><circle cx="11" cy="5.6" r="4.6" /><circle cx="16.4" cy="11" r="4.6" /><circle cx="11" cy="16.4" r="4.6" /><circle cx="5.6" cy="11" r="4.6" /><circle cx="11" cy="11" r="5" /></g>
+            </svg>
+          </span>
+        </span>
+        <br />
+        {up ? 'and start watching' : 'to your flower'}
+      </h1>
+      <p style={css({ margin: '12px 0 0', fontSize: 15, lineHeight: 1.45, maxWidth: 290 })}>
+        {up ? 'A free account keeps your streak, words and flower safe, on any computer.' : 'Sign in and pick up your streak right where you left it.'}
+      </p>
+      <svg width="230" height="200" viewBox="0 0 230 200" role="img" aria-label="Your flower holding a card with your plan" style={css({ display: 'block', margin: '8px auto 0' })}>
+        <g fill={COLOR.lilac}><circle cx="60" cy="110" r="38" /><circle cx="90" cy="80" r="38" /><circle cx="120" cy="110" r="38" /><circle cx="90" cy="140" r="38" /></g>
+        <path d="M115 196 V150" stroke={COLOR.ink} stroke-width="4" stroke-linecap="round" />
+        <path d="M115 178 C105 166 93 168 90 176 C100 183 109 183 115 178Z" fill={COLOR.leaf} stroke={COLOR.ink} stroke-width="2.5" stroke-linejoin="round" />
+        <g transform="translate(55 30)">
+          <g fill={COLOR.ink} stroke={COLOR.ink} stroke-width="5"><circle cx="60" cy="32" r="26" /><circle cx="88" cy="60" r="26" /><circle cx="60" cy="88" r="26" /><circle cx="32" cy="60" r="26" /></g>
+          <g fill={COLOR.tangerine}><circle cx="60" cy="32" r="26" /><circle cx="88" cy="60" r="26" /><circle cx="60" cy="88" r="26" /><circle cx="32" cy="60" r="26" /><circle cx="60" cy="60" r="31" /></g>
+          <circle cx="49" cy="56" r="7.5" fill={COLOR.white} stroke={COLOR.ink} stroke-width="2" /><circle cx="50.5" cy="57" r="3.6" fill={COLOR.ink} />
+          <circle cx="71" cy="56" r="7.5" fill={COLOR.white} stroke={COLOR.ink} stroke-width="2" /><circle cx="72.5" cy="57" r="3.6" fill={COLOR.ink} />
+          <path d="M51 70 Q60 78 69 70" stroke={COLOR.ink} stroke-width="2.6" fill="none" stroke-linecap="round" />
+          <circle cx="41" cy="69" r="4" fill={COLOR.pink} /><circle cx="79" cy="69" r="4" fill={COLOR.pink} />
+          <g transform="rotate(-12 64 20)"><ellipse cx="64" cy="20" rx="30" ry="11" fill={COLOR.ink} /><circle cx="67" cy="8" r="4" fill={COLOR.ink} /></g>
+        </g>
+        <g transform="translate(150 96) rotate(8)">
+          <rect x="0" y="0" width="74" height="54" rx="12" fill={COLOR.cream} stroke={COLOR.ink} stroke-width="2.5" />
+          <text x="10" y="21" font-family="Bricolage Grotesque, sans-serif" font-size="13" font-weight="700" fill={COLOR.ink}>{languageName}</text>
+          <text x="10" y="39" font-family="Inter, sans-serif" font-size="10.5" font-weight="600" fill={COLOR.ink}>{minutes} min a day</text>
+        </g>
+        <circle cx="150" cy="104" r="8" fill={COLOR.tangerine} stroke={COLOR.ink} stroke-width="2.5" />
+        <path d="M200 22 C201 30 204 33 212 34 C204 35 201 38 200 46 C199 38 196 35 188 34 C196 33 199 30 200 22Z" fill={COLOR.sun} stroke={COLOR.ink} stroke-width="2" stroke-linejoin="round" />
+      </svg>
+      <div style={css({ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 8 })}>
+        <CircleButton label="Continue with Google" onClick={() => onContinue('google')} circle={COLOR.white} icon={G_LOGO} testId="signup-google" />
+        <button type="button" className="b" data-testid="signup-email" onClick={() => onContinue('email')} style={css({ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 52, boxSizing: 'border-box', borderRadius: 999, border: '2px solid rgba(255,255,255,0.6)', background: 'transparent', color: COLOR.white, fontFamily: FONT.body, fontSize: 15, fontWeight: 600, cursor: 'pointer' })}>
+          Continue with email
+        </button>
+        <p style={css({ margin: '2px 0 0', textAlign: 'center', fontSize: 14 })}>
+          {up ? 'Already have an account?' : 'New here?'}{' '}
+          <button type="button" data-testid="signup-switch" onClick={() => onMode(up ? 'in' : 'up')} style={css({ border: 'none', background: 'transparent', padding: '10px 2px', fontFamily: FONT.body, fontSize: 14, fontWeight: 700, color: COLOR.white, textDecoration: 'underline', cursor: 'pointer' })}>
+            {up ? 'Sign in' : 'Create an account'}
+          </button>
+        </p>
+        <p style={css({ margin: 0, textAlign: 'center', fontSize: 11, opacity: 0.8 })}>By continuing you agree to the Terms and Privacy Policy.</p>
+      </div>
+    </section>
   );
 }

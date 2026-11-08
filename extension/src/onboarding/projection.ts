@@ -29,6 +29,11 @@ export interface Projection {
   endPct: number;
   /** "mid-February". */
   endLabel: string;
+  /** Half way there: percent (to the nearest 5) and the month it falls in. */
+  midPct: number;
+  midLabel: string;
+  /** The month the end date falls in, "February". */
+  endMonth: string;
   /** Month names under the two dots on the chart, "Dec" and "Jan". */
   tickLabels: [string, string];
 }
@@ -42,6 +47,9 @@ export function project(startHour: number, goalMinutes: number, now: number): Pr
     todayPct: Math.round(understandingAtHour(startHour) * 100),
     endPct: Math.round((understandingAtHour(startHour + hoursGained) * 100) / 5) * 5,
     endLabel: `${part}-${MONTHS[end.getMonth()]}`,
+    midPct: Math.round((understandingAtHour(startHour + hoursGained / 2) * 100) / 5) * 5,
+    midLabel: MONTHS[inDays(now, PROJECTION_DAYS / 2).getMonth()]!,
+    endMonth: MONTHS[end.getMonth()]!,
     tickLabels: [MONTHS_SHORT[inDays(now, 35).getMonth()]!, MONTHS_SHORT[inDays(now, 65).getMonth()]!],
   };
 }

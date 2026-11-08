@@ -13,7 +13,9 @@ export interface HoverState {
   saved: boolean;
   /** The video was paused by the hover, not by the viewer. */
   paused: boolean;
-  /** Whether the browser has a French voice. */
+  /** The language being learned, for marking the word. */
+  language: string;
+  /** Whether the browser has a voice for it. */
   canSpeak: boolean;
 }
 
@@ -105,7 +107,7 @@ export function HoverLayer({ state, box, mini, onSpeak, onSave, onKnow, onEasier
         </svg>
 
         <div style={css({ display: 'flex', alignItems: 'baseline', gap: 10 })}>
-          <span lang="fr" data-testid="hover-french" style={css({ fontFamily: FONT.display, fontSize: 34, fontWeight: 700, letterSpacing: '-1px' })}>{unit.french}</span>
+          <span lang={state.language} data-testid="hover-french" style={css({ fontFamily: FONT.display, fontSize: 34, fontWeight: 700, letterSpacing: '-1px' })}>{unit.french}</span>
           <span data-testid="hover-ipa" style={css({ fontSize: 13, opacity: 0.7 })}>{loaded ? lookup.ipa : ''}</span>
           {state.canSpeak && (
             <button type="button" aria-label="Play pronunciation" data-testid="speak" onClick={onSpeak} style={css({ marginLeft: 'auto', width: 36, height: 36, borderRadius: '50%', border: 'none', background: COLOR.ink, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', alignSelf: 'center', padding: 0 })}>

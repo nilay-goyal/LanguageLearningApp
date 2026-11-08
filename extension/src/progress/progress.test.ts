@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CHALLENGE_SECS, PRIZE_GEMS, prizeFor } from './challenge';
 import { addDays, daysLeftInMonth, dayKey, hoursUntilReset, monthsBetween } from './dates';
-import { hoursToLevel, levelInfo, stageForLevel, xpAtLevel, xpToNext } from './levels';
+import { hoursToLevel, levelInfo, minutesLeft, secsForLevel, stageForLevel } from './levels';
 import {
   addWatch,
   claimChallenge,
@@ -27,6 +27,8 @@ import {
   wordsThisWeek,
   WILT_DAYS,
 } from './progress';
+import { isAction } from './actions';
+import { normalise } from './storage';
 import type { Progress } from './types';
 
 // Local dates, so these hold in any time zone.
@@ -39,27 +41,34 @@ const watch = (p: Progress, minutes: number, now: number) => addWatch(p, minutes
 const goalMet = (p: Progress, now: number) => watch(p, 20, now);
 
 describe('levels', () => {
-  it('level 14 needs 500 XP to reach 15, as on the Journey screen', () => {
-    expect(xpToNext(14)).toBe(500);
-    const info = levelInfo(xpAtLevel(14) + 340);
-    expect(info).toMatchObject({ level: 14, into: 340, needs: 500, left: 160, stage: 'bud' });
-    expect(info.fraction).toBeCloseTo(0.68, 2);
+  it('the first hour counts in 15-minute steps, then one level an hour', () => {
+    const at = (minutes: number) => levelInfo(minutes * 60).level;
+    expect([at(0), at(14), at(15), at(30), at(45), at(59), at(60), at(119), at(120), at(420)]).toEqual([1, 1, 2, 3, 4, 4, 5, 5, 6, 11]);
+    expect(secsForLevel(2)).toBe(15 * 60);
+    expect(secsForLevel(5)).toBe(3600);
+    expect(secsForLevel(11)).toBe(7 * 3600);
   });
 
-  it('stages change at levels 5, 10, 20 and 30', () => {
-    const stages = [1, 4, 5, 9, 10, 19, 20, 29, 30, 60].map(stageForLevel);
+  it('reports the time into a level and the time left, as on the Journey screen', () => {
+    const info = levelInfo(7 * 3600 + 20 * 60);
+    expect(info).toMatchObject({ level: 11, stage: 'sprout', into: 20 * 60, needs: 3600, left: 40 * 60 });
+    expect(info.fraction).toBeCloseTo(1 / 3, 3);
+    expect(minutesLeft(info)).toBe(40);
+  });
+
+  it('stages change at levels 5, 15, 40 and 100', () => {
+    const stages = [1, 4, 5, 14, 15, 39, 40, 99, 100, 150].map(stageForLevel);
     expect(stages).toEqual(['seed', 'seed', 'sprout', 'sprout', 'bud', 'bud', 'bloom', 'bloom', 'full', 'full']);
   });
 
-  it('Bloom is about six hours of watching from level 14', () => {
-    const hours = hoursToLevel(xpAtLevel(14) + 340, 20);
-    expect(hours).toBeGreaterThan(5);
-    expect(hours).toBeLessThan(7);
+  it('counts the hours to a stage', () => {
+    expect(hoursToLevel(7 * 3600 + 20 * 60, 15)).toBeCloseTo(3 + 2 / 3, 3);
+    expect(hoursToLevel(1e9, 15)).toBe(0);
   });
 
-  it('never goes past level 100 or below 1', () => {
+  it('never goes below level 1 or past the top', () => {
     expect(levelInfo(-50).level).toBe(1);
-    expect(levelInfo(1e9).level).toBe(100);
+    expect(levelInfo(1e9).level).toBe(300);
   });
 });
 
@@ -84,11 +93,13 @@ describe('dates', () => {
   });
 });
 
-describe('xp and watching', () => {
-  it('gives 10 XP a minute and records the day’s minutes', () => {
+describe('watching', () => {
+  it('records the day’s minutes and the time that sets the level', () => {
     const p = watch(newProgress(NOV6), 14, NOV6);
-    expect(p.xp).toBe(140);
     expect(minutesToday(p, NOV6)).toBe(14);
+    expect(p.totalSecs).toBe(14 * MIN);
+    expect(levelInfo(p.totalSecs).level).toBe(1);
+    expect(levelInfo(watch(p, 1, NOV6).totalSecs).level).toBe(2);
   });
 
   it('ignores zero and negative time', () => {
@@ -103,10 +114,18 @@ describe('xp and watching', () => {
     expect(Object.keys(p.secsByDay).length).toBeLessThanOrEqual(63);
   });
 
-  it('unlocks the headphones on reaching level 20', () => {
+  it('unlocks what is in a chest on reaching its level: sunglasses 13, party hat 18, crown 22, headphones 40', () => {
     let p = newProgress(NOV6);
+    expect(p.owned).toEqual(['beret']);
+    const atLevel = (level: number) => addWatch(p, secsForLevel(level) - p.totalSecs + 60, NOV6);
+    p = atLevel(12);
+    expect(p.owned).not.toContain('sunglasses');
+    p = atLevel(13);
+    expect(p.owned).toContain('sunglasses');
+    p = atLevel(22);
+    expect(p.owned).toEqual(expect.arrayContaining(['partyHat', 'crown']));
     expect(p.owned).not.toContain('headphones');
-    p = addWatch(p, (xpAtLevel(20) / 10) * MIN + 60, NOV6);
+    p = atLevel(40);
     expect(p.owned).toContain('headphones');
   });
 });
@@ -214,14 +233,14 @@ describe('quests', () => {
 });
 
 describe('wardrobe', () => {
-  it('starts owning the beret and sunglasses, wearing the beret', () => {
+  it('starts owning only the beret, wearing it', () => {
     const p = newProgress(NOV6);
-    expect(p.owned).toEqual(['beret', 'sunglasses']);
+    expect(p.owned).toEqual(['beret']);
     expect(p.wearing.hat).toBe('beret');
   });
 
   it('wears and takes off what is owned, one hat at a time', () => {
-    let p = newProgress(NOV6);
+    let p: Progress = { ...newProgress(NOV6), owned: ['beret', 'sunglasses'] };
     const off = tapItem(p, 'beret', NOV6);
     expect(off.message).toBe('Took off the beret');
     expect(off.progress.wearing.hat).toBeNull();
@@ -250,9 +269,11 @@ describe('wardrobe', () => {
   it('explains what unlocks the rest', () => {
     const p = watch(newProgress(NOV6), 0, NOV6);
     expect(tapItem(p, 'scarf', NOV6).message).toBe('Scarf unlocks at 15 h (0/15 h)');
-    expect(tapItem(p, 'headphones', NOV6).message).toBe('Headphones unlocks at Lvl 20');
+    expect(tapItem(p, 'headphones', NOV6).message).toBe('Headphones unlocks at Lvl 40');
+    expect(tapItem(p, 'sunglasses', NOV6).message).toBe('Sunglasses unlocks at Lvl 13');
     expect(unlockLabel(p, 'scarf')).toEqual({ text: 'Watch 15 h', progress: '0/15 h' });
-    expect(unlockLabel(p, 'headphones')).toEqual({ text: 'Lvl 20' });
+    expect(unlockLabel(p, 'headphones')).toEqual({ text: 'Lvl 40' });
+    expect(unlockLabel(p, 'sunglasses')).toEqual({ text: 'Lvl 13' });
     expect(unlockLabel(p, 'crown')).toBeNull();
     expect(unlockLabel(p, 'beret')).toBeNull();
   });
@@ -304,7 +325,8 @@ describe('monthly challenge', () => {
     const won = claimChallenge(p, NOV6);
     expect(won.prize).toBe('gems');
     expect(won.gems).toBe(PRIZE_GEMS);
-    expect(won.progress.gems).toBe(PRIZE_GEMS);
+    // Fifteen hours of watching also reached a new stage, which paid its own gems.
+    expect(won.progress.gems).toBe(p.gems + PRIZE_GEMS);
   });
 });
 
@@ -329,7 +351,6 @@ describe('saved words and watering', () => {
     p = saveWord(p, { french: 'gare', english: 'station' }, NOV6).progress;
     const later = NOV6 + 5 * DAY;
     const [raté, gare] = wiltingWords(p, later);
-    const before = p.xp;
     const done = completeWatering(p, [{ word: raté!, gotIt: true }, { word: gare!, gotIt: false }], later);
 
     const byFrench = (f: string) => done.saved.find((w) => w.french === f)!;
@@ -339,7 +360,6 @@ describe('saved words and watering', () => {
     expect(isWilting(byFrench(raté!.french), later + DAY)).toBe(false);
 
     expect(minutesToday(done, later)).toBe(2);
-    expect(done.xp).toBe(before + 20);
     expect(done.challenge.secs).toBe(0);
   });
 
@@ -424,5 +444,39 @@ describe('words known and the understood estimate', () => {
     expect(p.lastWatch).toBe('/watch/123');
     const seen = newProgress(NOV6);
     expect(completeWatering({ ...seen, saved: [] }, [], NOV6).totalSecs).toBe(0);
+  });
+});
+
+describe('onboarding steps and services', () => {
+  it('remembers the services picked and starts with Netflix and Prime Video ticked', () => {
+    let p = setOnboarding(newProgress(NOV6), { language: 'fr', step: 2 }, NOV6);
+    expect(p.onboarding).toMatchObject({ services: ['netflix', 'prime'], step: 2, done: false });
+    p = setOnboarding(p, { services: ['crave'], step: 3 }, NOV6);
+    expect(p.onboarding).toMatchObject({ services: ['crave'], step: 3 });
+  });
+
+  it('never loses how far they got when they go back and answer again, and finishing means every card', () => {
+    let p = setOnboarding(newProgress(NOV6), { step: 5 }, NOV6);
+    p = setOnboarding(p, { levelId: 'basic', step: 4 }, NOV6);
+    expect(p.onboarding!.step).toBe(5);
+    p = setOnboarding(p, { done: true }, NOV6);
+    expect(p.onboarding).toMatchObject({ done: true, step: 7 });
+  });
+
+  it('checks the new answers before they touch the record', () => {
+    const send = (answers: object) => isAction({ type: 'onboarding', answers });
+    expect(send({ step: 3, services: ['netflix', 'crave'] })).toBe(true);
+    expect(send({ step: 8 })).toBe(false);
+    expect(send({ step: 1.5 })).toBe(false);
+    expect(send({ services: ['netflix', 'hulu'] })).toBe(false);
+    expect(send({ services: 'netflix' })).toBe(false);
+    expect(send({ unknown: 1 })).toBe(false);
+  });
+
+  it('fills in steps and services on a record saved before they existed', () => {
+    const old = { ...newProgress(NOV6), onboarding: { language: 'fr', levelId: 'few', startHour: 30, goalMin: 20, nudge: true, done: true } };
+    expect(normalise(old, NOV6).onboarding).toMatchObject({ step: 7, services: ['netflix', 'prime'] });
+    const half = { ...newProgress(NOV6), onboarding: { language: 'fr', levelId: 'few', startHour: 30, goalMin: 20, nudge: true, done: false } };
+    expect(normalise(half, NOV6).onboarding!.step).toBe(0);
   });
 });

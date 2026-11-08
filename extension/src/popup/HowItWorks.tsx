@@ -18,7 +18,7 @@ function Step({ n, color, title, children }: { n: number; color: string; title: 
   );
 }
 
-export function HowItWorks({ onOpenNetflix, onClose }: { onOpenNetflix: () => void; onClose: () => void }) {
+export function HowItWorks({ onOpen, onClose, language, serviceNames, firstService }: { onOpen: () => void; onClose: () => void; language: string; serviceNames: string; firstService: string }) {
   const dialog = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -56,10 +56,10 @@ export function HowItWorks({ onOpenNetflix, onClose }: { onOpenNetflix: () => vo
         <p style={css({ margin: '6px 0 0', textAlign: 'center', fontSize: 14, opacity: 0.7 })}>Three things, then you're set.</p>
 
         <ol style={css({ listStyle: 'none', margin: '22px 0 0', padding: 0, display: 'flex', flexDirection: 'column', gap: 18, position: 'relative' })}>
-          <Step n={1} color={COLOR.sun} title="Open any show on Netflix">We turn on by ourselves. Nothing to set up.</Step>
+          <Step n={1} color={COLOR.sun} title={`Open any show on ${serviceNames}`}>We turn on by ourselves. Nothing to set up.</Step>
           <Step n={2} color={COLOR.lilac} title="Watch like normal">
             Hover a{' '}
-            <span lang="fr" style={css({ color: COLOR.ink, background: COLOR.lilac, borderRadius: 6, padding: '0 4px', fontWeight: 600 })}>coloured</span> word for its meaning. Hold{' '}
+            <span lang={language} style={css({ color: COLOR.ink, background: COLOR.lilac, borderRadius: 6, padding: '0 4px', fontWeight: 600 })}>coloured</span> word for its meaning. Hold{' '}
             <span style={css({ display: 'inline-block', border: `1.5px solid ${COLOR.ink}`, borderRadius: 5, padding: '0 5px', fontSize: 12, fontWeight: 700, lineHeight: '18px' })}>E</span> for the full line in English.
           </Step>
           <Step n={3} color={COLOR.tangerine} title="Come back tomorrow">20 min a day keeps your streak alive and grows your flower.</Step>
@@ -68,10 +68,10 @@ export function HowItWorks({ onOpenNetflix, onClose }: { onOpenNetflix: () => vo
         <button
           type="button"
           data-testid="how-open"
-          onClick={onOpenNetflix}
+          onClick={onOpen}
           style={css({ marginTop: 'auto', height: 56, boxSizing: 'border-box', borderRadius: 999, background: COLOR.ink, color: COLOR.white, border: 'none', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', fontFamily: FONT.body, fontSize: 16, fontWeight: 500, cursor: 'pointer' })}
         >
-          Got it, open Netflix
+          Got it, open {firstService}
           <ChevronsIcon />
         </button>
         <button

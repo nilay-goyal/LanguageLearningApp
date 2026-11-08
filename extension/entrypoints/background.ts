@@ -3,7 +3,20 @@
 import type { Grade, LookupRequest, LookupResponse, MeResponse, OverBudgetResponse, ReportRequest, TelemetryEvent, TranslateRequest, TranslateResponse } from '../../shared/protocol';
 import { API_URL, IS_TESTER } from '../src/config';
 import type { TranslateOutcome } from '../src/learning/session';
-import { type Action, type ActionResult, applyAction, isAction } from '../src/progress/actions';
+import {
+  ACTIVE_LANGUAGE_KEY,
+  DEFAULT_LANGUAGE,
+  isLanguage,
+  type Language,
+  LANGUAGES,
+  learnerKey,
+  LEGACY_LEARNER_KEY,
+  LEGACY_PROGRESS_KEY,
+  migrateLegacy,
+  progressKey,
+} from '../src/languages';
+import { type Action, type ActionResult, isAction } from '../src/progress/actions';
+import { applyShared, type Records } from '../src/progress/shared';
 import { normalise } from '../src/progress/storage';
 import {
   API_OVERRIDE_KEY,
@@ -15,9 +28,7 @@ import {
   GRADE_MESSAGE,
   INVITE_KEY,
   isEnabledValue,
-  LEARNER_KEY,
   LOOKUP_MESSAGE,
-  PROGRESS_KEY,
   PROGRESS_MESSAGE,
   REPORT_MESSAGE,
   REPORTED_KEY,
@@ -150,13 +161,34 @@ async function enqueueEvents(events: QueuedEvent[]): Promise<void> {
 
 // ---- Progress ----
 
-/** The only place the progress record is written: one action at a time, so updates can't overwrite each other. */
-async function applyProgress(action: Action): Promise<ActionResult> {
+/**
+ * Moves data saved before there were two languages under the French keys. Must run inside the storage queue, or
+ * be started through migrateStorage.
+ */
+async function migrateNow(): Promise<void> {
+  const stored = await browser.storage.local.get([LEGACY_PROGRESS_KEY, LEGACY_LEARNER_KEY, progressKey('fr'), learnerKey('fr'), ACTIVE_LANGUAGE_KEY]);
+  const { set, remove } = migrateLegacy(stored);
+  if (Object.keys(set).length > 0) await browser.storage.local.set(set);
+  if (remove.length > 0) await browser.storage.local.remove(remove);
+}
+const migrateStorage = () => serial(migrateNow);
+
+/**
+ * The only place a progress record is written: one action at a time, so updates can't overwrite each other.
+ * The page names the language its action is about; if it doesn't, it is the active language.
+ */
+async function applyProgress(action: Action, requested?: unknown): Promise<ActionResult> {
   return serial(async () => {
-    const stored = await browser.storage.local.get(PROGRESS_KEY);
+    await migrateNow();
+    const active = (await browser.storage.local.get(ACTIVE_LANGUAGE_KEY))[ACTIVE_LANGUAGE_KEY];
+    const language: Language = isLanguage(requested) ? requested : isLanguage(active) ? active : DEFAULT_LANGUAGE;
+    const stored = await browser.storage.local.get(LANGUAGES.map(progressKey));
     const now = Date.now();
-    const { progress, result } = applyAction(normalise(stored[PROGRESS_KEY], now), action, now);
-    await browser.storage.local.set({ [PROGRESS_KEY]: progress });
+    const records: Records = {};
+    for (const lang of LANGUAGES) if (stored[progressKey(lang)] !== undefined) records[lang] = normalise(stored[progressKey(lang)], now);
+    // The streak is shared by every language, so it is carried between their records.
+    const { writes, result } = applyShared(records, language, normalise(undefined, now), action, now);
+    await browser.storage.local.set(Object.fromEntries(Object.entries(writes).map(([lang, record]) => [progressKey(lang as Language), record])));
     return result;
   });
 }
@@ -164,7 +196,7 @@ async function applyProgress(action: Action): Promise<ActionResult> {
 async function deleteEverything(): Promise<boolean> {
   const result = await api('/v1/me/delete', 'POST', {});
   if (!result.ok) return false;
-  await serial(() => browser.storage.local.remove([INVITE_KEY, SETUP_KEY, EVENT_QUEUE_KEY, USAGE_KEY, EXPOSURE_KEY, REPORTED_KEY, LEARNER_KEY]));
+  await serial(() => browser.storage.local.remove([INVITE_KEY, SETUP_KEY, EVENT_QUEUE_KEY, USAGE_KEY, EXPOSURE_KEY, REPORTED_KEY, learnerKey('fr'), LEGACY_LEARNER_KEY]));
   return true;
 }
 
@@ -180,7 +212,7 @@ export default defineBackground(() => {
           sendResponse({});
           return false;
         }
-        void applyProgress(message.action).then(sendResponse);
+        void applyProgress(message.action, message.language).then(sendResponse);
         return true;
       case EVENTS_MESSAGE:
         void enqueueEvents(message.events as QueuedEvent[]).then(() => sendResponse({ ok: true }));
@@ -221,13 +253,17 @@ export default defineBackground(() => {
     }
   });
 
-  browser.runtime.onStartup.addListener(() => void flushEvents());
+  browser.runtime.onStartup.addListener(() => {
+    void migrateStorage();
+    void flushEvents();
+  });
 
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes[ENABLED_KEY] || changes[USAGE_KEY] || changes[EXPOSURE_KEY] || changes[INVITE_KEY]) void showBadge();
   });
 
+  void migrateStorage();
   void showBadge();
   void flushEvents();
 });

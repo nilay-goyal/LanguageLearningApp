@@ -4,8 +4,6 @@
 export const ENABLED_KEY = 'enabled';
 export const isEnabledValue = (value: unknown) => value !== false;
 
-/** Saved learner state. */
-export const LEARNER_KEY = 'learner';
 /** Multiplies target density: 0.75 gentle, 1 balanced, 1.2 immersive. */
 export const PACE_KEY = 'pace';
 /** Skip the tick gate, for test stages (see EngineOptions.ignoreTicks). */
@@ -70,8 +68,8 @@ export const VERIFY_MESSAGE = 'subtitle-learning:verify';
 export const DELETE_MESSAGE = 'subtitle-learning:delete';
 
 // ---- Product: progress and the game layer ----
-/** The learner's progress record (see src/progress). Written only by the background script. */
-export const PROGRESS_KEY = 'progress';
+// The learner's progress record and saved learner state are kept per language (see src/languages.ts: progressKey,
+// learnerKey). The progress record is written only by the background script.
 /** A page sends the background script an action to apply to the progress record. */
 export const PROGRESS_MESSAGE = 'subtitle-learning:progress';
 /** The Netflix tab asks the background script for a word's meaning (the hover card). */

@@ -47,3 +47,13 @@ describe('projection', () => {
     expect(project(30, 20, nowFor(25)).endLabel).toBe('late-February');
   });
 });
+
+describe('the middle point on the path card', () => {
+  it('sits between today and the end, with the month it falls in', () => {
+    const est = project(30, 20, new Date(2026, 10, 6, 12).getTime());
+    expect(est.midPct).toBeGreaterThanOrEqual(est.todayPct);
+    expect(est.midPct).toBeLessThanOrEqual(est.endPct);
+    expect(est.midLabel).toBe('December');
+    expect(est.endMonth).toBe('February');
+  });
+});

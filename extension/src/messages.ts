@@ -7,6 +7,8 @@ export const SUBTITLE_MESSAGE = 'subtitle-learning:subtitle';
 export interface SubtitleMessage {
   type: typeof SUBTITLE_MESSAGE;
   format: SubtitleFormat;
+  /** The language the request asked for, when the file doesn't say (YouTube). */
+  language?: string | null;
   /** The whole file as text. */
   body: string;
   /** Where the video was when it arrived, to help place short files. */

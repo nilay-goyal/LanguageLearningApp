@@ -16,11 +16,13 @@ export interface CatalogItem {
 /** In the order shown on the Wardrobe screen. */
 export const CATALOG: CatalogItem[] = [
   { id: 'beret', name: 'Beret', slot: 'hat', startsOwned: true },
-  { id: 'sunglasses', name: 'Sunglasses', slot: 'eyes', startsOwned: true },
-  { id: 'partyHat', name: 'Party hat', slot: 'hat', price: 150 },
+  // Sunglasses, the party hat and the crown are in treasure chests on the Journey map (levels 13, 18 and 22).
+  // The two with a price can also be bought sooner with gems.
+  { id: 'sunglasses', name: 'Sunglasses', slot: 'eyes', level: 13 },
+  { id: 'partyHat', name: 'Party hat', slot: 'hat', price: 150, level: 18 },
   { id: 'scarf', name: 'Scarf', slot: 'neck' },
-  { id: 'crown', name: 'Crown', slot: 'hat', price: 500 },
-  { id: 'headphones', name: 'Headphones', slot: 'hat', level: 20 },
+  { id: 'crown', name: 'Crown', slot: 'hat', price: 500, level: 22 },
+  { id: 'headphones', name: 'Headphones', slot: 'hat', level: 40 },
 ];
 
 export const itemById = (id: AccessoryId): CatalogItem => CATALOG.find((i) => i.id === id)!;

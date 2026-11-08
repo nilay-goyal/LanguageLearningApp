@@ -26,6 +26,9 @@ interface Chunk extends Range {
   rival: Range | null;
 }
 
+/** The one chunk that small pieces of a stream are gathered into. */
+const PIECES_KEY = '__pieces__';
+
 /** Spans at least this long are treated as a whole-episode file. */
 const EPISODE_FILE_SECONDS = 300;
 /** Slack for the delay between a caption changing and us reading it. */
@@ -48,13 +51,16 @@ export class CueStore {
   private cached: Cue[] | null = null;
   private longestCue = 0;
 
-  /** Returns false when the file was already stored. */
-  addChunk(cues: Cue[]): boolean {
+  /**
+   * Returns false when the file was already stored. `absolute` says the times are on the video's own clock
+   * however short the file is (a whole YouTube video's captions), so it is placed at once.
+   */
+  addChunk(cues: Cue[], absolute = false): boolean {
     if (cues.length === 0) return false;
     const key = cues.map((c) => `${c.begin}|${c.text}`).join('\n');
     if (this.chunks.some((c) => c.key === key)) return false;
 
-    const isEpisode = isEpisodeLength(cues);
+    const isEpisode = absolute || isEpisodeLength(cues);
     // Only one episode file is live. A later one (the next episode prefetched, or
     // the closed-caption track) waits until a displayed caption shows it is in use.
     const live = isEpisode && !this.chunks.some((c) => c.isEpisode && c.offset !== null);
@@ -70,6 +76,24 @@ export class CueStore {
     });
     this.cached = null;
     return true;
+  }
+
+  /**
+   * Adds the cues of one small piece of a stream (a DASH subtitle segment) to the single live timeline, whose
+   * times are on the video's own clock. Returns how many cues were new.
+   */
+  addPiece(cues: Cue[]): number {
+    let chunk = this.chunks.find((c) => c.key === PIECES_KEY);
+    if (!chunk) {
+      chunk = { key: PIECES_KEY, cues: [], offset: 0, lo: -Infinity, hi: Infinity, isEpisode: true, disagreements: 0, rival: null };
+      this.chunks.push(chunk);
+    }
+    const have = new Set(chunk.cues.map((c) => `${c.begin}|${c.text}`));
+    const fresh = cues.filter((c) => !have.has(`${c.begin}|${c.text}`));
+    if (fresh.length === 0) return 0;
+    chunk.cues.push(...fresh);
+    this.cached = null;
+    return fresh.length;
   }
 
   /** Records a native caption seen at media time `t`. Returns the chunk's offset, if placed. */

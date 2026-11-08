@@ -1,5 +1,5 @@
 // Popup · Home (design/handoff/screens/V3Home.dc.html).
-import { levelInfo, type Progress, STAGE_NAMES, streakNow, minutesToday, minutesToSave, goalMinutes } from '../progress';
+import { levelInfo, minutesLeft, type Progress, STAGE_NAMES, streakNow, minutesToday, minutesToSave, goalMinutes } from '../progress';
 import { COLOR, css, FONT, MascotHead, PlayIcon } from '../ui';
 import { Card, GemChip } from './common';
 
@@ -10,16 +10,22 @@ const CIRCUMFERENCE = 2 * Math.PI * R;
 
 export interface HomeProps {
   progress: Progress;
+  /** The language being learned, as shown on the chip. */
+  languageName: string;
+  /** The service the open button names, like "Netflix". */
+  serviceName: string;
   now: number;
   enabled: boolean;
   onToggle: () => void;
   onHow: () => void;
   onWardrobe: () => void;
   onResume: () => void;
+  /** The language chip was pressed: open the language switcher. */
+  onLanguage: () => void;
 }
 
-export function Home({ progress: p, now, enabled, onToggle, onHow, onWardrobe, onResume }: HomeProps) {
-  const level = levelInfo(p.xp);
+export function Home({ progress: p, languageName, serviceName, now, enabled, onToggle, onHow, onWardrobe, onResume, onLanguage }: HomeProps) {
+  const level = levelInfo(p.totalSecs);
   const goal = goalMinutes(p);
   const minutes = minutesToday(p, now);
   const fraction = Math.min(1, minutes / goal);
@@ -32,15 +38,19 @@ export function Home({ progress: p, now, enabled, onToggle, onHow, onWardrobe, o
   return (
     <Card background={COLOR.sun} testId="tab-home-card">
       <div style={css({ display: 'flex', alignItems: 'center', gap: 6, padding: '14px 14px 0' })}>
-        <span
+        <button
+          type="button"
+          className="b"
           data-testid="language-chip"
-          style={css({ display: 'flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px 0 10px', borderRadius: 999, border: `1.5px solid ${COLOR.ink}`, boxSizing: 'border-box', fontSize: 13, fontWeight: 600 })}
+          aria-label={`Language: ${languageName}. Change language`}
+          onClick={onLanguage}
+          style={css({ background: 'transparent', cursor: 'pointer', fontFamily: 'inherit', color: COLOR.ink, display: 'flex', alignItems: 'center', gap: 6, height: 36, padding: '0 12px 0 10px', borderRadius: 999, border: `1.5px solid ${COLOR.ink}`, boxSizing: 'border-box', fontSize: 13, fontWeight: 600 })}
         >
-          French
+          {languageName}
           <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
             <path d="M2 3.5L5 6.5l3-3" stroke={COLOR.ink} stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
-        </span>
+        </button>
         <button
           type="button"
           data-testid="power"
@@ -130,7 +140,7 @@ export function Home({ progress: p, now, enabled, onToggle, onHow, onWardrobe, o
           <b data-testid="minutes" style={css({ fontFamily: FONT.display, fontSize: 15 })}>{minutes}/{goal}</b> min
         </div>
         <div style={css({ position: 'absolute', right: 8, top: 108, transform: 'rotate(7deg)', background: COLOR.lilac, border: `2px solid ${COLOR.ink}`, borderRadius: 16, padding: '4px 10px', fontSize: 12, fontWeight: 600, pointerEvents: 'none' })}>
-          {STAGE_NAMES[level.stage]} · {level.left} XP<br />to Lvl {level.level + 1}
+          {STAGE_NAMES[level.stage]} · {minutesLeft(level)} min<br />to Lvl {level.level + 1}
         </div>
       </div>
 
@@ -141,7 +151,7 @@ export function Home({ progress: p, now, enabled, onToggle, onHow, onWardrobe, o
         style={css({ position: 'absolute', left: 14, right: 14, bottom: 84, display: 'flex', alignItems: 'center', gap: 12, background: COLOR.ink, color: COLOR.white, border: 'none', borderRadius: 999, height: 60, padding: '0 8px 0 20px', cursor: 'pointer', textAlign: 'left', fontFamily: FONT.body })}
       >
         <span style={css({ flex: 1, display: 'flex', flexDirection: 'column' })}>
-          <span style={css({ fontSize: 15, fontWeight: 600 })}>{p.lastWatch ? 'Resume your episode' : 'Open Netflix'}</span>
+          <span style={css({ fontSize: 15, fontWeight: 600 })}>{p.lastWatch ? 'Resume your episode' : `Open ${serviceName}`}</span>
           <span style={css({ fontSize: 12, opacity: 0.7 })}>{toSave > 0 ? `${toSave} min saves today's streak` : "Today's goal is done"}</span>
         </span>
         <span style={css({ width: 44, height: 44, borderRadius: '50%', background: COLOR.tangerine, display: 'flex', alignItems: 'center', justifyContent: 'center' })}>

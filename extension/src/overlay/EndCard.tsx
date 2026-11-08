@@ -6,6 +6,8 @@ import { COLOR, css, FONT } from '../ui';
 export type Rating = 'easy' | 'right' | 'hard';
 
 export interface EndCardProps {
+  /** The language being learned, for marking the word in the question. */
+  language: string;
   box: { width: number; height: number };
   headline: string;
   minutes: number;
@@ -38,7 +40,7 @@ export function deltaText(delta: number | null): string {
   return `${delta > 0 ? 'up' : 'down'} ${Math.abs(delta)} since last week`;
 }
 
-export function EndCard({ box, headline, minutes, streak, toGoal, gems, understood, quiz, picked, feedback, rating, onPick, onRate }: EndCardProps) {
+export function EndCard({ language, box, headline, minutes, streak, toGoal, gems, understood, quiz, picked, feedback, rating, onPick, onRate }: EndCardProps) {
   const width = Math.min(WIDTH, box.width - 2 * EDGE);
   const height = Math.max(NATURAL_HEIGHT, box.height - 2 * EDGE);
   const scale = Math.min(1, (box.height - 2 * EDGE) / NATURAL_HEIGHT);
@@ -81,7 +83,7 @@ export function EndCard({ box, headline, minutes, streak, toGoal, gems, understo
       {quiz && (
         <>
           <p style={css({ margin: '14px 0 8px', fontSize: 13, fontWeight: 600 })}>
-            Quick check: what does <i lang="fr">{quiz.french}</i> mean?
+            Quick check: what does <i lang={language}>{quiz.french}</i> mean?
           </p>
           <div style={css({ display: 'flex', gap: 6, flexWrap: 'wrap' })}>
             {quiz.answers.map((answer) => {

@@ -1,154 +1,164 @@
-// Popup · Journey (V3Journey.dc.html): level, the five flower stages along a winding path, and three totals.
-import {
-  hoursToLevel,
-  knownNow,
-  levelInfo,
-  type Progress,
-  type Stage,
-  STAGE_NAMES,
-  STAGE_STARTS,
-  understoodPct,
-} from '../progress';
-import { COLOR, css, FONT, MascotHead } from '../ui';
-import { Card } from './common';
+// Popup · Journey (V10Journey.dc.html): one long level map the learner scrolls, opening at their level. A header
+// stays pinned with the level, stage, streak and the bar to the next level; a black Resume button sits above the nav.
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { levelInfo, minutesLeft, type Progress, STAGE_NAMES, starsOf, streakNow, type Stage } from '../progress';
+import { CircleButton, COLOR, css, FONT, MascotHead, PlayIcon } from '../ui';
+import { layoutMap, type MapNode, stageTitle } from './journeyLayout';
 
-const ORDER: Stage[] = ['seed', 'sprout', 'bud', 'bloom', 'full'];
+/** Each stage's colour: its world on the map, and its chip in the header. */
+const STAGE_COLOUR: Record<Stage, string> = { seed: COLOR.sun, sprout: COLOR.leaf, bud: COLOR.lilac, bloom: COLOR.pink, full: COLOR.coral };
 
-/** Each stage's spot on the path and where its label goes (the design's coordinates). */
-const NODES: Record<Stage, { x: number; y: number; side: 'start' | 'end'; labelX: number; titleY: number; range: string; future?: string }> = {
-  seed: { x: 250, y: 326, side: 'end', labelX: 222, titleY: 322, range: 'Lvl 1–4' },
-  sprout: { x: 100, y: 265, side: 'start', labelX: 130, titleY: 262, range: 'Lvl 5–9' },
-  bud: { x: 240, y: 195, side: 'end', labelX: 178, titleY: 188, range: 'Lvl 10–19' },
-  bloom: { x: 90, y: 110, side: 'start', labelX: 126, titleY: 106, range: 'Lvl 20', future: 'Lvl 20 · headphones' },
-  full: { x: 270, y: 40, side: 'end', labelX: 236, titleY: 36, range: 'Lvl 30', future: 'Lvl 30 · gold captions' },
+const lookOf = (kind: MapNode['kind']) => {
+  switch (kind) {
+    case 'done':
+      return { background: COLOR.sun, border: `3px solid ${COLOR.ink}`, borderBottomWidth: 7 };
+    case 'current':
+      return { background: COLOR.tangerine, border: `3px solid ${COLOR.ink}`, borderBottomWidth: 8 };
+    case 'next':
+      return { background: COLOR.cream, border: `3px solid ${COLOR.ink}`, borderBottomWidth: 7 };
+    default:
+      return { background: 'rgba(255,255,255,0.35)', border: '3px solid rgba(18,18,18,0.6)', borderBottomWidth: 7 };
+  }
 };
 
-/** The four stretches of path between the five stages. */
-const SEGMENTS = [
-  'M250 330 C250 300 100 300 100 265',
-  'M100 265 C100 225 240 235 240 195',
-  'M240 195 C240 150 90 160 90 110',
-  'M90 110 C90 70 270 80 270 40',
+const STAR = [
+  'M7 1l1.6 3.4 3.7.4-2.8 2.5.8 3.7L7 9.2 3.7 11l.8-3.7L1.7 4.8l3.7-.4z',
+  'M20 0l1.8 3.8 4.2.5-3.1 2.9.8 4.1L20 9.3l-3.7 2 .8-4.1L14 4.3l4.2-.5z',
+  'M33 1l1.6 3.4 3.7.4-2.8 2.5.8 3.7L33 9.2 29.7 11l.8-3.7-2.8-2.5 3.7-.4z',
 ];
 
-const sans = 'Inter, sans-serif';
-const display = 'Bricolage Grotesque, sans-serif';
+const WORDS = ['No', 'One', 'Two', 'Three'];
 
-function Done({ x, y, sprout }: { x: number; y: number; sprout?: boolean }) {
-  if (sprout) {
-    return (
-      <g>
-        <circle cx={x} cy={y} r="20" fill={COLOR.leaf} stroke={COLOR.ink} stroke-width="3" />
-        <path d={`M${x} ${y + 11} V${y - 7} M${x} ${y + 1} C${x - 6} ${y - 5} ${x - 12} ${y - 4} ${x - 13} ${y + 1} C${x - 8} ${y + 5} ${x - 3} ${y + 5} ${x} ${y + 1}Z M${x} ${y - 3} C${x + 6} ${y - 10} ${x + 12} ${y - 9} ${x + 13} ${y - 4} C${x + 8} ${y} ${x + 3} ${y} ${x} ${y - 3}Z`} stroke={COLOR.ink} stroke-width="2" fill={COLOR.cream} stroke-linejoin="round" />
-      </g>
-    );
-  }
-  return (
-    <g>
-      <circle cx={x} cy={y} r="17" fill={COLOR.sun} stroke={COLOR.ink} stroke-width="3" />
-      <path d={`M${x - 7} ${y} l5 5 9-10`} stroke={COLOR.ink} stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-    </g>
-  );
+export interface JourneyProps {
+  progress: Progress;
+  now: number;
+  languageName: string;
+  /** The Resume button's label and what it does. */
+  resumeLabel: string;
+  onResume: () => void;
+  /** The progress bar was pressed: open the forecast. */
+  onForecast: () => void;
 }
 
-function Future({ x, y, star }: { x: number; y: number; star?: boolean }) {
-  const n = star ? 8 : 6;
-  const dist = star ? 20 : 17;
-  const r = star ? 10 : 12;
-  const ring = Array.from({ length: n }, (_, i) => ({ cx: Math.round((x + Math.cos((i * 2 * Math.PI) / n) * dist) * 10) / 10, cy: Math.round((y + Math.sin((i * 2 * Math.PI) / n) * dist) * 10) / 10 }));
+export function Journey({ progress: p, now, languageName, resumeLabel, onResume, onForecast }: JourneyProps) {
+  const info = levelInfo(p.totalSecs);
+  const map = layoutMap(info.level);
+  const left = minutesLeft(info);
+  const scroller = useRef<HTMLDivElement>(null);
+  const [tip, setTip] = useState<number | null>(null);
+
+  // The map opens with the learner's level in view.
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = Math.max(0, map.currentY - 300);
+    // Only when the popup opens, not each time the numbers change.
+  }, []);
+
+  const tipText = (level: number): [string, string] => {
+    if (level < info.level) {
+      const stars = starsOf(p, level);
+      return [`Level ${level}.`, stars === 3 ? 'Done. Three stars for watching on your goal days.' : `Done. ${WORDS[stars] ?? stars} of three stars. Hit your goal on the day you reach a level, and ace a quick check, for the rest.`];
+    }
+    if (level === info.level) return [`Level ${level}.`, `You're here. ${left} more minutes of ${languageName} gets you to ${level + 1}.`];
+    if (level === info.level + 1) return [`Level ${level}.`, `${left} minutes away.${left <= 45 ? ' One episode does it.' : ''}`];
+    return [`Level ${level}.`, 'Locked. Keep watching to reach it.'];
+  };
+  const kindOf = (n: MapNode) => (n.kind === 'done' ? ', done' : n.kind === 'current' ? ', you are here' : n.kind === 'next' ? `, ${left} minutes away` : ', locked');
+
   return (
-    <g>
-      <g fill="none" stroke={COLOR.white} stroke-opacity="0.7" stroke-width="2" stroke-dasharray="3 3">{ring.map((c, i) => <circle key={i} cx={c.cx} cy={c.cy} r={r} />)}</g>
-      <circle cx={x} cy={y} r={star ? 12 : 12} fill={COLOR.cobalt} />
-      {star ? (
-        <path d={`M${x} ${y - 8} l2.3 4.8 5.2.6-3.9 3.6 1 5.1-4.6-2.6-4.6 2.6 1-5.1-3.9-3.6 5.2-.6z`} fill={COLOR.sun} />
-      ) : (
-        <path d={`M${x - 4} ${y - 2} v-3 a4 4 0 0 1 8 0 v3 M${x - 6} ${y - 2} h12 v8 h-12z`} stroke={COLOR.white} stroke-width="1.8" fill="none" stroke-linejoin="round" />
+    <section data-testid="tab-journey-card" className="on-dark" style={css({ width: 360, height: 600, boxSizing: 'border-box', borderRadius: 24, position: 'relative', overflow: 'hidden', isolation: 'isolate', fontFamily: FONT.body, background: COLOR.cobalt, color: COLOR.white })}>
+      <div style={css({ position: 'absolute', left: 0, right: 0, top: 0, zIndex: 3, padding: '14px 16px 12px', background: COLOR.cobalt, borderBottom: `2px solid ${COLOR.ink}` })}>
+        <div style={css({ display: 'flex', alignItems: 'center', gap: 10 })}>
+          <span data-testid="journey-level" style={css({ fontFamily: FONT.display, fontSize: 30, fontWeight: 700, letterSpacing: '-1.2px' })}>Level {info.level}</span>
+          <span data-testid="journey-stage" style={css({ background: STAGE_COLOUR[info.stage], color: COLOR.ink, border: `2px solid ${COLOR.ink}`, borderRadius: 999, padding: '1px 10px 3px', fontFamily: FONT.display, fontSize: 14, fontWeight: 700 })}>{STAGE_NAMES[info.stage]}</span>
+          <span style={css({ flex: 1 })} />
+          <span aria-label={`${streakNow(p, now)} day streak`} style={css({ display: 'flex', alignItems: 'center', gap: 4, fontFamily: FONT.display, fontSize: 17, fontWeight: 700 })}>
+            <svg width="16" height="18" viewBox="0 0 20 24" aria-hidden="true">
+              <path d="M10 1c2 5 8 7 8 13.5a8 8 0 0 1-16 0c0-3.6 2-5.6 4-7.3 0 2.6 1.5 4 3 4C8.4 8 8.2 4.6 10 1z" fill={COLOR.tangerine} stroke={COLOR.ink} stroke-width="1.6" />
+            </svg>
+            <span data-testid="journey-streak">{streakNow(p, now)}</span>
+          </span>
+        </div>
+        <button type="button" className="b" data-testid="journey-forecast" aria-label={`${left} min to ${info.level + 1}. See when you could watch without subtitles`} onClick={onForecast} style={css({ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, width: '100%', padding: 0, background: 'transparent', border: 'none', color: COLOR.white, fontFamily: FONT.body, cursor: 'pointer' })}>
+          <span style={css({ flex: 1, height: 14, borderRadius: 7, background: 'rgba(255,255,255,0.2)', border: `2px solid ${COLOR.ink}`, overflow: 'hidden' })}>
+            <span style={css({ display: 'block', width: `${Math.round(info.fraction * 100)}%`, height: '100%', background: COLOR.sun, borderRight: info.fraction > 0 ? `2px solid ${COLOR.ink}` : 'none' })} />
+          </span>
+          <span data-testid="journey-left" style={css({ fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' })}>{left} min to {info.level + 1}</span>
+        </button>
+      </div>
+
+      <div ref={scroller} tabIndex={0} aria-label="Level map. Scroll to see more levels" data-testid="level-map" style={css({ position: 'absolute', inset: 0, overflowY: 'auto', scrollbarWidth: 'none' })}>
+        <div style={css({ position: 'relative', height: map.height })}>
+          {map.worlds.map((w) => (
+            <div key={w.stage}>
+              <div aria-hidden="true" style={css({ position: 'absolute', left: 0, right: 0, top: w.top, height: w.height, background: STAGE_COLOUR[w.stage], opacity: w.stage === 'bud' || w.stage === 'bloom' || w.stage === 'full' ? 0.35 : 0.3 })} />
+              <div data-testid={`world-${w.stage}`} style={css({ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: w.signTop, display: 'flex', flexDirection: 'column', alignItems: 'center', background: STAGE_COLOUR[w.stage], color: COLOR.ink, border: `2.5px solid ${COLOR.ink}`, borderRadius: 18, padding: '5px 14px', zIndex: 2, whiteSpace: 'nowrap' })}>
+                <span style={css({ fontFamily: FONT.display, fontSize: 17, fontWeight: 700, letterSpacing: '-0.3px' })}>{w.name}</span>
+                <span style={css({ fontSize: 11, fontWeight: 600 })}>{w.sub}</span>
+              </div>
+            </div>
+          ))}
+          <svg width="360" height={map.height} viewBox={`0 0 360 ${map.height}`} aria-hidden="true" style={css({ position: 'absolute', left: 0, top: 0 })}>
+            <path d={map.trail} stroke={COLOR.white} stroke-opacity="0.7" stroke-width="8" stroke-linecap="round" stroke-dasharray="0.1 18" fill="none" />
+          </svg>
+          {map.chests.map((c) => (
+            <div key={c.level} data-testid={`chest-${c.level}`} style={css({ position: 'absolute', left: c.left, top: c.top, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, zIndex: 2 })}>
+              <svg width="44" height="40" viewBox="0 0 44 40" aria-hidden="true">
+                <rect x="3" y="14" width="38" height="23" rx="5" fill={COLOR.tangerine} stroke={COLOR.ink} stroke-width="2.5" />
+                <path d="M3 18 C3 6 41 6 41 18" fill={COLOR.pink} stroke={COLOR.ink} stroke-width="2.5" />
+                <rect x="18" y="16" width="8" height="10" rx="2" fill={COLOR.sun} stroke={COLOR.ink} stroke-width="2" />
+              </svg>
+              <span style={css({ fontSize: 10, fontWeight: 700, background: COLOR.ink, color: COLOR.white, borderRadius: 999, padding: '2px 7px', whiteSpace: 'nowrap' })}>{c.label}</span>
+            </div>
+          ))}
+          {map.nodes.map((n) => {
+            const look = lookOf(n.kind);
+            const stars = n.kind === 'done' ? starsOf(p, n.level) : 0;
+            return (
+              <div key={n.level}>
+                <button
+                  type="button"
+                  className="b"
+                  data-testid={`level-${n.level}`}
+                  data-kind={n.kind}
+                  aria-label={`Level ${n.level}${kindOf(n)}${n.reward ? `. Unlocks ${n.reward}` : ''}`}
+                  onClick={() => setTip(n.level)}
+                  style={css({ position: 'absolute', left: Math.round(n.x - n.size / 2), top: Math.round(n.y - n.size / 2), width: n.size, height: n.size, boxSizing: 'border-box', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0, fontFamily: FONT.body, color: COLOR.ink, zIndex: 2, ...look })}
+                >
+                  {n.kind === 'locked' ? (
+                    <svg width="16" height="16" viewBox="0 0 22 22" aria-hidden="true"><path d="M7 10V7a4 4 0 0 1 8 0v3M5 10h12v9H5z" stroke={COLOR.ink} stroke-width="2.4" fill="none" stroke-linejoin="round" /></svg>
+                  ) : (
+                    <span style={css({ fontFamily: FONT.display, fontSize: n.kind === 'current' ? 26 : 20, fontWeight: 700 })}>{n.level}</span>
+                  )}
+                </button>
+                {n.kind === 'done' && (
+                  <div data-testid={`stars-${n.level}`} data-stars={stars} aria-hidden="true" style={css({ position: 'absolute', left: Math.round(n.x - 20), top: Math.round(n.y + 30), zIndex: 2 })}>
+                    <svg width="40" height="14" viewBox="0 0 40 14">
+                      <g stroke={COLOR.ink} stroke-width="1.4" stroke-linejoin="round">
+                        {STAR.map((d, i) => <path key={i} d={d} fill={i < stars ? COLOR.sun : 'rgba(255,255,255,0.3)'} />)}
+                      </g>
+                    </svg>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <div aria-hidden="true" style={css({ position: 'absolute', left: Math.round(map.you.left), top: Math.round(map.you.top), display: 'flex', flexDirection: 'column', alignItems: 'center', zIndex: 3, pointerEvents: 'none' })}>
+            <div data-testid="journey-bubble" style={css({ background: COLOR.cream, color: COLOR.ink, border: `2px solid ${COLOR.ink}`, borderRadius: 16, padding: '5px 10px', fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', marginBottom: 2 })}>{left} min to go</div>
+            <svg width="62" height="62" viewBox="30 24 160 160"><MascotHead stage={info.stage} wearing={p.wearing} /></svg>
+          </div>
+        </div>
+      </div>
+
+      {tip !== null && (
+        <div aria-live="polite" data-testid="journey-tip" style={css({ position: 'absolute', left: 16, right: 16, bottom: 156, zIndex: 4, background: COLOR.cream, color: COLOR.ink, border: `2px solid ${COLOR.ink}`, borderRadius: 20, padding: '10px 14px', fontSize: 13 })}>
+          <b>{tipText(tip)[0]}</b> {tipText(tip)[1]}
+        </div>
       )}
-    </g>
-  );
-}
-
-export function Journey({ progress: p, now }: { progress: Progress; now: number }) {
-  const info = levelInfo(p.xp);
-  const here = ORDER.indexOf(info.stage);
-  const next = ORDER[here + 1];
-  const pct = understoodPct(p, now);
-  const k = 0.58;
-
-  return (
-    <Card background={COLOR.cobalt} color={COLOR.white} testId="tab-journey-card">
-      <div style={css({ padding: '16px 20px 0' })}>
-        <div style={css({ fontSize: 13, fontWeight: 600, opacity: 0.85 })}>Your French journey</div>
-        <h1 data-testid="journey-level" style={css({ margin: '4px 0 0', fontFamily: FONT.display, fontSize: 52, fontWeight: 700, lineHeight: 1, letterSpacing: '-2px' })}>
-          Lvl {info.level}{' '}
-          <span style={css({ display: 'inline-block', verticalAlign: 'middle', background: COLOR.sun, color: COLOR.ink, borderRadius: 999, padding: '2px 14px 4px', fontSize: 26, letterSpacing: '-0.6px', transform: 'rotate(-4deg)', marginLeft: 4 })}>
-            {STAGE_NAMES[info.stage]}
-          </span>
-        </h1>
-        <div style={css({ marginTop: 12, height: 12, borderRadius: 6, background: 'rgba(255,255,255,0.2)', overflow: 'hidden' })}>
-          <div style={css({ width: `${Math.round(info.fraction * 100)}%`, height: '100%', borderRadius: 6, background: COLOR.sun })} />
-        </div>
-        <div style={css({ display: 'flex', justifyContent: 'space-between', marginTop: 6, fontSize: 12 })}>
-          <span data-testid="journey-xp">{info.into} / {info.needs} XP</span>
-          <span>{next ? `${STAGE_NAMES[next]} in ~${Math.max(1, Math.round(hoursToLevel(p.xp, STAGE_STARTS[next])))} h of watching` : "You're in full bloom"}</span>
-        </div>
+      <div style={css({ position: 'absolute', left: 14, right: 14, bottom: 84, zIndex: 4 })}>
+        <CircleButton label={resumeLabel} sub={`${left} min gets you to Level ${info.level + 1}`} onClick={onResume} circle={COLOR.tangerine} icon={<PlayIcon size={14} />} testId="journey-resume" />
       </div>
-
-      <svg width="360" height="330" viewBox="0 0 360 340" role="img" aria-label={`Your path: ${ORDER.map((s, i) => `${STAGE_NAMES[s]} ${i < here ? 'done' : i === here ? `is where you are, level ${info.level}` : `unlocks at level ${STAGE_STARTS[s]}`}`).join(', ')}`} style={css({ position: 'absolute', left: 0, top: 140 })}>
-        <path d="M250 330 C250 300 100 300 100 265 C100 225 240 235 240 195 C240 150 90 160 90 110 C90 70 270 80 270 40" stroke={COLOR.white} stroke-opacity="0.14" stroke-width="30" fill="none" stroke-linecap="round" />
-        {SEGMENTS.map((d, i) =>
-          i < here ? (
-            <path key={i} d={d} stroke={COLOR.sun} stroke-width="4" fill="none" stroke-linecap="round" />
-          ) : (
-            <path key={i} d={d} stroke={COLOR.white} stroke-opacity="0.7" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="2 8" />
-          ),
-        )}
-
-        {ORDER.map((stage, i) => {
-          const n = NODES[stage];
-          const anchor = n.side === 'end' ? 'end' : 'start';
-          const state = i < here ? 'done' : i === here ? 'here' : 'future';
-          const sub = state === 'done' ? `${n.range} · done` : n.future ?? n.range;
-          return (
-            <g key={stage} data-testid={`stage-${stage}`} data-state={state}>
-              {state === 'done' && <Done x={n.x} y={n.y} sprout={stage === 'sprout'} />}
-              {state === 'future' && <Future x={n.x} y={n.y} star={stage === 'full'} />}
-              {state === 'here' && (
-                <g>
-                  <circle cx={n.x} cy={n.y} r="54" fill={COLOR.white} fill-opacity="0.16" />
-                  <path d={`M${n.x} ${n.y + 41} V${n.y + 17}`} stroke={COLOR.ink} stroke-width="3.5" stroke-linecap="round" />
-                  <g transform={`translate(${n.x - 110 * k} ${n.y - 3 - 110 * k}) scale(${k})`}><MascotHead stage={stage} wearing={p.wearing} /></g>
-                </g>
-              )}
-              {state === 'here' ? (
-                <>
-                  <text x={n.labelX} y={n.titleY} text-anchor={anchor} font-family={display} font-size="22" font-weight="700" fill={COLOR.white}>{STAGE_NAMES[stage]}</text>
-                  <rect x={anchor === 'end' ? n.labelX - 82 : n.labelX} y={n.titleY + 8} width="82" height="22" rx="11" fill={COLOR.sun} />
-                  <text x={anchor === 'end' ? n.labelX - 41 : n.labelX + 41} y={n.titleY + 23} text-anchor="middle" font-family={sans} font-size="11" font-weight="700" fill={COLOR.ink}>you're here</text>
-                </>
-              ) : (
-                <>
-                  <text x={n.labelX} y={n.titleY} text-anchor={anchor} font-family={display} font-size="17" font-weight="700" fill={COLOR.white}>{STAGE_NAMES[stage]}</text>
-                  <text x={n.labelX} y={n.titleY + 15} text-anchor={anchor} font-family={sans} font-size="11" fill={COLOR.white} fill-opacity="0.8">{sub}</text>
-                </>
-              )}
-            </g>
-          );
-        })}
-      </svg>
-
-      <div style={css({ position: 'absolute', left: 14, right: 14, bottom: 82, display: 'flex', gap: 6 })}>
-        {[
-          { v: String(knownNow(p)), l: 'words', id: 'words' },
-          { v: pct === null ? '–' : `${pct}%`, l: 'understood', id: 'understood' },
-          { v: `${Math.round(p.totalSecs / 360) / 10} h`, l: 'watched', id: 'watched' },
-        ].map((t) => (
-          <span key={t.id} data-testid={`total-${t.id}`} style={css({ flex: 1, textAlign: 'center', background: 'rgba(255,255,255,0.14)', borderRadius: 999, padding: '6px 0', fontSize: 12 })}>
-            <b style={css({ fontFamily: FONT.display, fontSize: 15 })}>{t.v}</b> {t.l}
-          </span>
-        ))}
-      </div>
-    </Card>
+      {/* The stage name is also spelled out for screen readers, which can't see the chip's colour. */}
+      <span style={css({ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' })}>{stageTitle(info.stage)} stage</span>
+    </section>
   );
 }

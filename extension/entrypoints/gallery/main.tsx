@@ -24,6 +24,7 @@ import {
   type TabId,
   WavyNav,
 } from '../../src/ui';
+import { Screens } from './screens';
 
 const styles = `${PAGE_FONT_CSS}
 body { margin: 0; padding: 24px; background: #d8d4cb; font-family: ${FONT.body}; color: ${COLOR.ink}; }
@@ -126,14 +127,21 @@ function Shapes() {
   );
 }
 
+// ?screens shows every screen from the latest handoff with demo data; otherwise the shared pieces.
+const showScreens = new URLSearchParams(location.search).has('screens');
+
 render(
   <>
     <style>{styles}</style>
-    <div class="row">
-      <Wardrobe />
-      <Stages />
-      <Shapes />
-    </div>
+    {showScreens ? (
+      <Screens />
+    ) : (
+      <div class="row">
+        <Wardrobe />
+        <Stages />
+        <Shapes />
+      </div>
+    )}
   </>,
   document.getElementById('app')!,
 );

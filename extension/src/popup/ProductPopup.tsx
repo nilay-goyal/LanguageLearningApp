@@ -2,9 +2,17 @@
 // It only reads progress; every change is sent to the background script as an action.
 import { useEffect, useState } from 'preact/hooks';
 import { ENABLED_KEY, isEnabledValue } from '../settings';
-import { type AccessoryId, type Progress, type QuestId, type SavedWord, sendAction, watchProgress, WATER_BATCH, wiltingWords } from '../progress';
+import { LANGUAGE_INFO, type Language } from '../languages';
+import { type AccessoryId, milestoneCopy, pendingMilestone, type Progress, type QuestId, type SavedWord, sendAction, watchProgress, WATER_BATCH, wiltingWords } from '../progress';
 import { COLOR, css, PAGE_FONT_CSS, type TabId, WavyNav } from '../ui';
+import { ACCOUNTS_ENABLED } from '../config';
+import { needsSetup, nextCard } from '../onboarding/finish';
+import { FinishSetup } from './FinishSetup';
+import { joinNames, mainService, resumeUrl, SERVICE_INFO } from '../platforms/services';
+import { Forecast } from './Forecast';
 import { Home } from './Home';
+import { Milestone } from './Milestone';
+import { LanguageFlow } from './LanguageFlow';
 import { HowItWorks } from './HowItWorks';
 import { Journey } from './Journey';
 import { Quests } from './Quests';
@@ -13,7 +21,6 @@ import { Words, WaterView } from './Words';
 import { questsLeft } from '../progress';
 
 const BACKGROUND: Record<TabId, string> = { home: COLOR.sun, words: COLOR.pink, journey: COLOR.cobalt, quests: COLOR.tangerine, wardrobe: COLOR.lilac };
-const NETFLIX = 'https://www.netflix.com';
 
 const pageCss = `${PAGE_FONT_CSS}
 html, body { margin: 0; width: 360px; height: 600px; overflow: hidden; }
@@ -23,13 +30,23 @@ button:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
 
 export function ProductPopup() {
   const [progress, setProgress] = useState<Progress | null>(null);
+  const [language, setLanguage] = useState<Language>('fr');
   const [tab, setTab] = useState<TabId>('home');
   const [how, setHow] = useState(false);
+  const [switching, setSwitching] = useState(false);
+  const [forecast, setForecast] = useState(false);
   const [water, setWater] = useState<SavedWord[] | null>(null);
   const [enabled, setEnabled] = useState(true);
   const [now, setNow] = useState(() => Date.now());
 
-  useEffect(() => watchProgress(setProgress), []);
+  useEffect(
+    () =>
+      watchProgress((p, which) => {
+        setProgress(p);
+        setLanguage(which);
+      }),
+    [],
+  );
   useEffect(() => {
     void browser.storage.local.get(ENABLED_KEY).then((s) => setEnabled(isEnabledValue(s[ENABLED_KEY])));
     // Today's minutes and the "new quests in N h" line stay current while the popup is open.
@@ -45,14 +62,30 @@ export function ProductPopup() {
 
   if (!progress) return <style>{pageCss}</style>;
 
+  // Onboarding was closed part-way: the popup offers to finish it instead of showing Home.
+  if (needsSetup(progress)) {
+    return (
+      <>
+        <style>{pageCss}</style>
+        <FinishSetup progress={progress} accounts={ACCOUNTS_ENABLED} onFinish={() => void browser.tabs.create({ url: browser.runtime.getURL(`/onboarding.html#step=${nextCard(progress, ACCOUNTS_ENABLED)}`) })} />
+      </>
+    );
+  }
+
   // The first time the popup opens after onboarding, the pop-up explains how it works.
   const firstOpen = !!progress.onboarding?.done && !progress.seen.howItWorks;
   const showHow = how || firstOpen;
+  // A milestone waits for the popup to be opened, and is shown once.
+  const milestone = pendingMilestone(progress);
   const closeHow = () => {
     setHow(false);
-    if (!progress.seen.howItWorks) void sendAction({ type: 'seenHowItWorks' });
+    if (!progress.seen.howItWorks) void sendAction({ type: 'seenHowItWorks' }, language);
   };
-  const open = (path?: string | null) => void browser.tabs.create({ url: path ? `${NETFLIX}${path}` : `${NETFLIX}/browse` });
+  // The service on the open button: the one they were last watching on, else the first they picked.
+  const picked = progress.onboarding?.services;
+  const service = mainService(progress.lastWatch, picked);
+  // A saved resume place is a path on Netflix or a full address on another service.
+  const open = (address?: string | null) => void browser.tabs.create({ url: address ? resumeUrl(address) : SERVICE_INFO[service].home });
 
   const toggle = () => {
     void browser.storage.local.set({ [ENABLED_KEY]: !enabled });
@@ -66,7 +99,7 @@ export function ProductPopup() {
           words={water}
           onBack={() => setWater(null)}
           onDone={(results) => {
-            void sendAction({ type: 'water', results });
+            void sendAction({ type: 'water', results }, language);
             setWater(null);
             setTab('words');
           }}
@@ -75,15 +108,15 @@ export function ProductPopup() {
     }
     switch (tab) {
       case 'home':
-        return <Home progress={progress} now={now} enabled={enabled} onToggle={toggle} onHow={() => setHow(true)} onWardrobe={() => setTab('wardrobe')} onResume={() => open(progress.lastWatch)} />;
+        return <Home progress={progress} languageName={LANGUAGE_INFO[language].name} serviceName={SERVICE_INFO[service].name} now={now} enabled={enabled} onToggle={toggle} onHow={() => setHow(true)} onWardrobe={() => setTab('wardrobe')} onResume={() => open(progress.lastWatch)} onLanguage={() => setSwitching(true)} />;
       case 'words':
-        return <Words progress={progress} now={now} onWater={() => setWater(wiltingWords(progress, now).slice(0, WATER_BATCH))} />;
+        return <Words progress={progress} language={language} languageName={LANGUAGE_INFO[language].name} now={now} onWater={() => setWater(wiltingWords(progress, now).slice(0, WATER_BATCH))} />;
       case 'journey':
-        return <Journey progress={progress} now={now} />;
+        return forecast ? <Forecast progress={progress} now={now} onBack={() => setForecast(false)} /> : <Journey progress={progress} languageName={LANGUAGE_INFO[language].name} now={now} resumeLabel={progress.lastWatch ? 'Resume your episode' : `Open ${SERVICE_INFO[service].name}`} onResume={() => open(progress.lastWatch)} onForecast={() => setForecast(true)} />;
       case 'quests':
-        return <Quests progress={progress} now={now} onClaimQuest={(id: QuestId) => void sendAction({ type: 'claimQuest', id })} onClaimChallenge={() => void sendAction({ type: 'claimChallenge' })} />;
+        return <Quests progress={progress} now={now} onClaimQuest={(id: QuestId) => void sendAction({ type: 'claimQuest', id }, language)} onClaimChallenge={() => void sendAction({ type: 'claimChallenge' }, language)} />;
       case 'wardrobe':
-        return <Wardrobe progress={progress} onBack={() => setTab('home')} onTap={async (id: AccessoryId) => (await sendAction({ type: 'tapItem', id })).message} />;
+        return <Wardrobe progress={progress} onBack={() => setTab('home')} onTap={async (id: AccessoryId) => (await sendAction({ type: 'tapItem', id }, language)).message} />;
     }
   };
 
@@ -92,8 +125,10 @@ export function ProductPopup() {
       <style>{pageCss}</style>
       <div style={css({ position: 'relative', width: 360, height: 600, borderRadius: 24, overflow: 'hidden' })}>
         {content()}
-        {!water && <WavyNav active={tab} onSelect={setTab} questsLeft={questsLeft(progress)} />}
-        {showHow && !water && <HowItWorks onOpenNetflix={() => { open(); closeHow(); }} onClose={closeHow} />}
+        {!water && <WavyNav active={tab} onSelect={(next) => { setForecast(false); setTab(next); }} questsLeft={questsLeft(progress)} />}
+        {milestone && !showHow && !switching && !water && <Milestone copy={milestoneCopy(milestone, LANGUAGE_INFO[language].name)} onClose={() => void sendAction({ type: 'milestoneSeen' }, language)} />}
+        {switching && !water && <LanguageFlow language={language} progress={progress} onClose={() => setSwitching(false)} />}
+        {showHow && !water && <HowItWorks language={language} serviceNames={joinNames(picked?.length ? picked : ['netflix'])} firstService={SERVICE_INFO[picked?.[0] ?? 'netflix'].name} onOpen={() => { void browser.tabs.create({ url: SERVICE_INFO[picked?.[0] ?? 'netflix'].home }); closeHow(); }} onClose={closeHow} />}
       </div>
     </>
   );
