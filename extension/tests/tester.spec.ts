@@ -10,7 +10,7 @@ import { fakeWatchPage, subtitleFile } from './fakeNetflix';
 
 declare const chrome: { storage: { local: { set(items: object): Promise<void>; get(key?: string | string[]): Promise<Record<string, any>> } } };
 
-const EXTENSION = resolve('.output-test/chrome-mv3-tester-test');
+const EXTENSION = resolve('build-test/chrome-mv3-tester-test');
 const CODE = 'GOODCODE1';
 
 interface Call {
@@ -240,7 +240,7 @@ test('watching: usage events, Hold E, a struggle signal, and R hides and reports
   const ticks = events.filter((e: any) => e.kind === 'tick');
   expect(ticks.reduce((sum: number, t: any) => sum + t.secs, 0)).toBeGreaterThanOrEqual(1);
   expect(ticks.reduce((sum: number, t: any) => sum + t.lines, 0)).toBeGreaterThan(0);
-  expect(ticks[0]).toMatchObject({ pace: expect.any(String), build: '0.7.0' });
+  expect(ticks[0]).toMatchObject({ pace: expect.any(String), build: '1.0.0' });
   expect(events.find((e: any) => e.kind === 'struggle')).toMatchObject({ type: 'pause' });
   const reveal = events.find((e: any) => e.kind === 'reveal');
   expect(reveal.ms).toBeGreaterThanOrEqual(200);

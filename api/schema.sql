@@ -83,3 +83,13 @@ CREATE TABLE IF NOT EXISTS lookups (
   result TEXT NOT NULL,
   PRIMARY KEY (version, lang, key)
 ) WITHOUT ROWID;
+
+-- Anonymous interest in languages and services that are not available yet: a counter per kind, id and day.
+-- Nothing identifies the person who tapped.
+CREATE TABLE IF NOT EXISTS interest (
+  kind TEXT NOT NULL,
+  id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  PRIMARY KEY (kind, id, day)
+) WITHOUT ROWID;

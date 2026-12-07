@@ -50,9 +50,9 @@ describe('one streak across languages', () => {
 describe('language summaries', () => {
   it('describes level, stage and words, as on the switcher', () => {
     let p = addWatch(newProgress(NOV6), 7 * 3600 + 20 * 60, NOV6, { knownWords: 342 });
-    expect(languageSummary(p)).toMatchObject({ level: 11, stage: 'Sprout', words: 342, text: 'Lvl 11 · Sprout · 342 words' });
+    expect(languageSummary(p)).toMatchObject({ level: 11, stage: 'Sprout', words: 342, text: 'Lvl 11 · 342 words' });
     p = newProgress(NOV6);
-    expect(languageSummary(p).text).toBe('Lvl 1 · Seed · 0 words');
+    expect(languageSummary(p).text).toBe('Lvl 1 · 0 words');
   });
 
   it('counts a language as started once its onboarding is done', () => {

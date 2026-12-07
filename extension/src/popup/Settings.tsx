@@ -3,7 +3,7 @@
 // proposals: Captions, Where you watch, Help and About, and the account actions.
 import { useEffect, useState } from 'preact/hooks';
 import { type Account, initialOf, methodName, planOf, trialDaysLeft } from '../account';
-import { SITE_URL } from '../config';
+import { API_URL } from '../config';
 import { WORDS_PER_HOUR } from '../engine/constants';
 import { targetDensity } from '../engine/schedule';
 import { LANGUAGE_INFO, type Language, learnerKey } from '../languages';
@@ -115,8 +115,8 @@ export function Settings({ progress: p, language, accountsOn, account, now, vers
   };
 
   const open = (path: string) => {
-    // The website doesn't exist yet, so these links are empty and do nothing until SITE_URL is set.
-    if (SITE_URL) void browser.tabs.create({ url: `${SITE_URL}${path}` });
+    // The Terms and Privacy pages are served by the same service that translates.
+    void browser.tabs.create({ url: `${API_URL}${path}` });
   };
   const toggleService = (id: ServiceId) => {
     const next = services.includes(id) ? services.filter((s) => s !== id) : [...services, id];
@@ -124,7 +124,7 @@ export function Settings({ progress: p, language, accountsOn, account, now, vers
   };
 
   return (
-    <section data-testid="settings" style={css({ position: 'absolute', inset: 0, zIndex: 4, background: COLOR.cream, borderRadius: 24, overflow: 'hidden', fontFamily: FONT.body, color: COLOR.ink, display: 'flex', flexDirection: 'column' })}>
+    <section data-testid="settings" style={css({ position: 'absolute', inset: 0, zIndex: 4, background: COLOR.cream, borderRadius: 0, overflow: 'hidden', fontFamily: FONT.body, color: COLOR.ink, display: 'flex', flexDirection: 'column' })}>
       <header style={css({ display: 'flex', alignItems: 'center', gap: 14, padding: '10px 14px 10px 14px', borderBottom: `2px solid ${COLOR.ink}`, flex: 'none' })}>
         <button type="button" className="b" aria-label="Back" data-testid="settings-back" onClick={onBack} style={css({ width: 40, height: 40, borderRadius: '50%', border: 'none', background: 'rgba(18,18,18,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0 })}>
           <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M11 4L6 9l5 5" stroke={COLOR.ink} stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -194,10 +194,9 @@ export function Settings({ progress: p, language, accountsOn, account, now, vers
         <div style={card(COLOR.leaf)} data-testid="settings-watch">
           <h2 style={heading}>Where you watch</h2>
           {SERVICES.map((id, i) => {
-            const soon = id === 'youtube';
             return (
-              <Row key={id} label={SERVICE_INFO[id].name} sub={soon ? 'Coming soon' : id === 'netflix' ? 'Ready to go' : 'Needs English subtitles'} last={i === SERVICES.length - 1}>
-                <Switch on={!soon && services.includes(id)} onChange={() => toggleService(id)} label={SERVICE_INFO[id].name} testId={`settings-service-${id}`} disabled={soon || (services.length === 1 && services.includes(id))} />
+              <Row key={id} label={SERVICE_INFO[id].name} sub={id === 'netflix' ? 'Ready to go' : id === 'youtube' ? 'Beta, some videos' : 'Needs English subtitles'} last={i === SERVICES.length - 1}>
+                <Switch on={services.includes(id)} onChange={() => toggleService(id)} label={SERVICE_INFO[id].name} testId={`settings-service-${id}`} disabled={services.length === 1 && services.includes(id)} />
               </Row>
             );
           })}
@@ -208,13 +207,14 @@ export function Settings({ progress: p, language, accountsOn, account, now, vers
           <Row label="How it works" onClick={onHow} testId="settings-how"><Chevron /></Row>
           <Row label="Terms and conditions" onClick={() => open('/terms')} testId="settings-terms"><Chevron /></Row>
           <Row label="Privacy policy" onClick={() => open('/privacy')} testId="settings-privacy"><Chevron /></Row>
+          <Row label="What we send" sub="Subtitle lines, to translate them" onClick={() => open('/privacy')} testId="settings-send"><Chevron /></Row>
           <Row label="Version" last><span data-testid="settings-version" style={css({ fontSize: 14, opacity: 0.8 })}>{version}</span></Row>
         </div>
 
         <div style={card(COLOR.white)} data-testid="settings-data">
           <h2 style={heading}>Your data</h2>
           {accountsOn && account && <Row label="Sign out" onClick={onSignOut} testId="settings-signout"><Chevron /></Row>}
-          <Row label="Delete my data and start over" sub="Your streak, words and flower on this computer" onClick={() => setConfirming(true)} testId="settings-delete" last><Chevron /></Row>
+          <Row label="Delete my data and start over" sub="Your streak, words and level on this computer" onClick={() => setConfirming(true)} testId="settings-delete" last><Chevron /></Row>
         </div>
       </div>
 
@@ -222,7 +222,7 @@ export function Settings({ progress: p, language, accountsOn, account, now, vers
         <div role="alertdialog" aria-labelledby="delete-title" data-testid="delete-confirm" style={css({ position: 'absolute', inset: 0, zIndex: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(18,18,18,0.55)' })}>
           <div style={css({ background: COLOR.cream, border: `2px solid ${COLOR.ink}`, borderRadius: 30, padding: '22px 20px 16px', margin: '0 16px' })}>
             <h2 id="delete-title" style={css({ margin: 0, textAlign: 'center', fontFamily: FONT.display, fontSize: 24, fontWeight: 700, letterSpacing: '-0.7px' })}>Delete everything?</h2>
-            <p style={css({ margin: '8px 0 0', textAlign: 'center', fontSize: 14, lineHeight: 1.45 })}>Your levels, words, streak and flowers on this computer will be gone, and setup starts again. This can't be undone.</p>
+            <p style={css({ margin: '8px 0 0', textAlign: 'center', fontSize: 14, lineHeight: 1.45 })}>Your levels, words and streak on this computer will be gone, and setup starts again. This can't be undone.</p>
             <button type="button" className="b bk" data-testid="delete-yes" onClick={onDelete} style={css({ marginTop: 16, width: '100%', height: 52, borderRadius: 999, border: 'none', background: COLOR.coral, color: COLOR.ink, fontFamily: FONT.body, fontSize: 15, fontWeight: 700, cursor: 'pointer' })}>Delete and start over</button>
             <button type="button" className="b" data-testid="delete-no" onClick={() => setConfirming(false)} style={css({ marginTop: 6, width: '100%', minHeight: 44, borderRadius: 999, border: 'none', background: 'transparent', color: COLOR.ink, fontFamily: FONT.body, fontSize: 14, fontWeight: 600, cursor: 'pointer' })}>Keep everything</button>
           </div>

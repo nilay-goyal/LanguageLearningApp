@@ -7,7 +7,12 @@ export interface Tester {
   cap: number | null;
   label: string | null;
   dev: boolean;
+  /** Anyone using the store version: no invite code, no study, no identity kept. */
+  public?: boolean;
 }
+
+/** The caller when no token is sent, which is everyone who installs from the store. */
+export const PUBLIC_CALLER: Tester = { id: 'public', cap: null, label: null, dev: false, public: true };
 
 export interface AuthEnv {
   CLIENT_TOKEN?: string;
@@ -35,7 +40,8 @@ function sameText(a: string, b: string): boolean {
 export async function authenticate(request: Request, env: AuthEnv): Promise<Tester | null> {
   const header = request.headers.get('authorization') ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
-  if (!token) return null;
+  // No token at all is the public (store) version. A token that is sent but wrong is still refused.
+  if (!token) return header ? null : PUBLIC_CALLER;
 
   if (env.CLIENT_TOKEN && sameText(token, env.CLIENT_TOKEN)) return { id: 'dev', cap: null, label: 'dev', dev: true };
 

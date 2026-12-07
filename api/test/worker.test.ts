@@ -73,8 +73,10 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('who can call', () => {
-  it('rejects no token and wrong tokens', async () => {
-    expect((await call('GET', '/v1/me')).status).toBe(401);
+  it('treats no token as the public, and still rejects a wrong token', async () => {
+    const res = await call('GET', '/v1/me');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, label: null });
     expect((await call('GET', '/v1/me', 'nope')).status).toBe(401);
   });
 
@@ -101,10 +103,99 @@ describe('who can call', () => {
     expect(await page.text()).toContain('What we do not collect');
   });
 
-  it('shows a contact address on the privacy page only when one is set', async () => {
-    expect(await (await call('GET', '/privacy')).text()).toContain('contact the person who gave you your invite code');
+  it('shows a contact address on the privacy and terms pages only when one is set', async () => {
+    for (const path of ['/privacy', '/terms']) {
+      expect(await (await call('GET', path)).text()).toContain('Support tab');
+    }
     env.CONTACT_EMAIL = 'study@example.com';
-    expect(await (await call('GET', '/privacy')).text()).toContain('mailto:study@example.com');
+    for (const path of ['/privacy', '/terms']) {
+      expect(await (await call('GET', path)).text()).toContain('mailto:study@example.com');
+    }
+  });
+
+  it('serves the terms page without a token, and it names the governing law and the minimum age', async () => {
+    const page = await call('GET', '/terms');
+    expect(page.status).toBe(200);
+    const text = await page.text();
+    expect(text).toContain('Ontario');
+    expect(text).toContain('at least 13');
+  });
+});
+
+describe('the public version', () => {
+  it('translates for someone with no invite code', async () => {
+    const res = await post('/v1/translate', undefined, translateBody(['aaaaaaaa']));
+    expect(res.status).toBe(200);
+    expect(openaiCalls).toBe(1);
+  });
+
+  it('shares saved translations between different callers, so the same video is translated once', async () => {
+    expect((await post('/v1/translate', undefined, translateBody(['aaaaaaaa'], '555'))).status).toBe(200);
+    await addTester('SOMEONE', 'T09');
+    const second = (await (await post('/v1/translate', 'SOMEONE', translateBody(['aaaaaaaa'], '555'))).json()) as { stats: { cached: number; translated: number } };
+    const third = (await (await post('/v1/translate', undefined, translateBody(['aaaaaaaa'], '555'))).json()) as { stats: { cached: number; translated: number } };
+    expect(second.stats).toMatchObject({ cached: 1, translated: 0 });
+    expect(third.stats).toMatchObject({ cached: 1, translated: 0 });
+    expect(openaiCalls).toBe(1);
+  });
+
+  it('has no spending limit of its own, only the overall daily cap, and keeps no per-person spend row', async () => {
+    await post('/v1/translate', undefined, translateBody(['aaaaaaaa']));
+    expect(await count('SELECT COUNT(*) AS n FROM tester_spend')).toBe(0);
+    expect(await count('SELECT COUNT(*) AS n FROM spend WHERE usd > 0')).toBe(1);
+    env.DAILY_BUDGET_USD = '0.003';
+    const blocked = await post('/v1/translate', undefined, translateBody(['bbbbbbbb']));
+    expect(blocked.status).toBe(429);
+    expect(await blocked.json()).toEqual({ error: 'over_budget' });
+  });
+
+  it('collects no usage events and does no grading', async () => {
+    expect((await post('/v1/events', undefined, { events: [] })).status).toBe(403);
+    expect((await post('/v1/grade', undefined, { items: [] })).status).toBe(403);
+  });
+
+  it('has nothing to delete on the server', async () => {
+    const res = await post('/v1/me/delete', undefined, {});
+    expect(res.status).toBe(200);
+  });
+
+  it('is limited per address when the rate limiter says no, and the answer is rate_limited', async () => {
+    let seen = '';
+    env.RATE_LIMITER = {
+      limit: async ({ key }) => {
+        seen = key;
+        return { success: false };
+      },
+    };
+    const res = await worker.fetch(
+      new Request('https://api.test/v1/me', { headers: { 'cf-connecting-ip': '203.0.113.9' } }),
+      env,
+    );
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ error: 'rate_limited' });
+    expect(seen).toBe('203.0.113.9');
+  });
+
+  it('does not rate limit invited testers or the development token', async () => {
+    env.RATE_LIMITER = { limit: async () => ({ success: false }) };
+    expect((await call('GET', '/v1/me', DEV)).status).toBe(200);
+  });
+});
+
+describe('interest', () => {
+  it('counts a tap on a Soon language or service, with no identifier', async () => {
+    expect((await post('/v1/interest', undefined, { kind: 'language', id: 'ja' })).status).toBe(200);
+    expect((await post('/v1/interest', undefined, { kind: 'language', id: 'ja' })).status).toBe(200);
+    expect((await post('/v1/interest', undefined, { kind: 'service', id: 'disney' })).status).toBe(200);
+    expect(await count("SELECT n FROM interest WHERE kind = 'language' AND id = 'ja'")).toBe(2);
+    expect(await count("SELECT n FROM interest WHERE kind = 'service' AND id = 'disney'")).toBe(1);
+  });
+
+  it('refuses anything that is not on the list, or has extra fields', async () => {
+    expect((await post('/v1/interest', undefined, { kind: 'language', id: 'xx' })).status).toBe(400);
+    expect((await post('/v1/interest', undefined, { kind: 'service', id: 'ja' })).status).toBe(400);
+    expect((await post('/v1/interest', undefined, { kind: 'language', id: 'ja', who: 'me' })).status).toBe(400);
+    expect(await count('SELECT COUNT(*) AS n FROM interest')).toBe(0);
   });
 });
 
@@ -252,6 +343,16 @@ describe('reports', () => {
     const after = (await (await post('/v1/translate', 'R6', translateBody(['aaaaaaaa']))).json()) as { results: Record<string, { units: unknown[]; full: unknown }> };
     expect(after.results.aaaaaaaa!.full).toBeNull();
     expect(after.results.aaaaaaaa!.units).toHaveLength(1);
+  });
+
+  it('takes reports from the public, and hides a unit after three of them', async () => {
+    await post('/v1/translate', undefined, translateBody(['aaaaaaaa']));
+    expect(((await (await post('/v1/report', undefined, reportBody())).json()) as { suppressed: boolean }).suppressed).toBe(false);
+    expect(((await (await post('/v1/report', undefined, reportBody())).json()) as { suppressed: boolean }).suppressed).toBe(false);
+    expect(((await (await post('/v1/report', undefined, reportBody())).json()) as { suppressed: boolean }).suppressed).toBe(true);
+    const again = (await (await post('/v1/translate', undefined, translateBody(['aaaaaaaa']))).json()) as { results: Record<string, { units: unknown[] }> };
+    expect(again.results.aaaaaaaa!.units).toHaveLength(0);
+    expect(await count("SELECT COUNT(*) AS n FROM reports WHERE tester = 'public'")).toBe(3);
   });
 
   it('rejects malformed reports', async () => {

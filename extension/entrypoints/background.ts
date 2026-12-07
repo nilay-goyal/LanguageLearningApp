@@ -61,7 +61,9 @@ async function apiConfig(): Promise<{ url: string; token: string } | null> {
   }
   const stored = await browser.storage.local.get(INVITE_KEY);
   const code = stored[INVITE_KEY] as string | undefined;
-  return code ? { url: API_URL, token: code } : null;
+  if (code) return { url: API_URL, token: code };
+  // The study build needs an invite code. The store version needs nothing: it calls the service with no token.
+  return IS_TESTER ? null : { url: API_URL, token: '' };
 }
 
 interface ApiResult<T> {
@@ -76,7 +78,7 @@ async function api<T>(path: string, method: 'GET' | 'POST', body?: unknown, toke
   try {
     const response = await fetch(`${config.url}${path}`, {
       method,
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${config.token}` },
+      headers: { 'content-type': 'application/json', ...(config.token ? { authorization: `Bearer ${config.token}` } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
@@ -131,6 +133,8 @@ let flushing: Promise<void> | null = null;
 async function flushEvents(): Promise<void> {
   if (flushing) return flushing;
   flushing = serial(async () => {
+    // Usage events belong to the invite-only study. The store version collects and sends none.
+    if (!IS_TESTER) return;
     const config = await apiConfig();
     if (!config) return;
     const stored = await browser.storage.local.get(EVENT_QUEUE_KEY);
@@ -190,8 +194,12 @@ async function applyProgress(action: Action, requested?: unknown): Promise<Actio
     // The streak is shared by every language, so it is carried between their records.
     // The plan: Pro lifts the free limits. It comes from the account, which is kept on this computer for now.
     const plan = planOf(await loadAccount());
+    // A tap on a "Soon" language or service is counted anonymously on the server, once per person and item.
+    const wanted = action.type === 'interest' ? { kind: 'language', id: action.language, key: action.language } : action.type === 'interestService' ? { kind: 'service', id: action.id, key: `svc:${action.id}` } : null;
+    const firstTap = !!wanted && !(records[language]?.waitlist ?? []).includes(wanted.key);
     const { writes, result } = applyShared(records, language, normalise(undefined, now), action, now, plan);
     await browser.storage.local.set(Object.fromEntries(Object.entries(writes).map(([lang, record]) => [progressKey(lang as Language), record])));
+    if (wanted && firstTap) void api('/v1/interest', 'POST', { kind: wanted.kind, id: wanted.id });
     return result;
   });
 }
@@ -226,7 +234,7 @@ export default defineBackground(() => {
       case LOOKUP_MESSAGE: {
         const request = message.request as Partial<LookupRequest> | undefined;
         const text = (v: unknown, max: number) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
-        if (!request || request.lang !== 'fr' || !text(request.french, 120) || !text(request.english, 120) || (request.line !== undefined && !text(request.line, 500))) {
+        if (!request || !isLanguage(request.lang) || !text(request.french, 120) || !text(request.english, 120) || (request.line !== undefined && !text(request.line, 500))) {
           sendResponse({ ok: false, result: null });
           return false;
         }

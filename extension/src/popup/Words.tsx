@@ -1,4 +1,4 @@
-// Popup · Words (V3Words.dc.html) and the three-card watering review that opens from it.
+// Popup · Words (V18_14_Words.dc.html) and the three-card review of fading words that opens from it.
 import { useState } from 'preact/hooks';
 import { isWilting, knownNow, type Progress, type SavedWord, WATER_BATCH, wiltingWords, wordKey, wordsThisWeek } from '../progress';
 import { COLOR, css, Dots, FONT } from '../ui';
@@ -45,35 +45,19 @@ export function arrange(words: SavedWord[]): { word: SavedWord; slot: (typeof SL
     .sort((a, b) => a.at - b.at);
 }
 
-/** The flower beside the count: drooping while words are wilting, upright once they are watered. */
-function WateringFlower({ wilting }: { wilting: boolean }) {
+/** Three stacked cards, the front one showing a word. Sits beside the count (V18_14). */
+function WordCards({ word }: { word: string }) {
   return (
-    <svg width="120" height="110" viewBox="0 0 120 110" aria-hidden="true" data-testid="words-flower" data-wilting={wilting ? 'true' : 'false'}>
-      <path d={wilting ? 'M60 106 C60 92 58 84 52 76' : 'M60 106 V78'} stroke={COLOR.ink} stroke-width="3" fill="none" stroke-linecap="round" />
-      <g transform={wilting ? 'rotate(28 44 60)' : 'translate(16 8)'}>
-        <g fill={COLOR.ink} stroke={COLOR.ink} stroke-width="5"><circle cx="44" cy="44" r="11" /><circle cx="57" cy="57" r="11" /><circle cx="44" cy="70" r="11" /><circle cx="31" cy="57" r="11" /></g>
-        <g fill={COLOR.tangerine}><circle cx="44" cy="44" r="11" /><circle cx="57" cy="57" r="11" /><circle cx="44" cy="70" r="11" /><circle cx="31" cy="57" r="11" /><circle cx="44" cy="57" r="13" /></g>
-        {wilting ? (
-          <>
-            <path d="M38 55 H42 M46 55 H50" stroke={COLOR.ink} stroke-width="2" stroke-linecap="round" />
-            <path d="M40 63 Q44 60 48 63" stroke={COLOR.ink} stroke-width="1.8" fill="none" stroke-linecap="round" />
-          </>
-        ) : (
-          <>
-            <circle cx="39" cy="55" r="1.9" fill={COLOR.ink} /><circle cx="49" cy="55" r="1.9" fill={COLOR.ink} />
-            <path d="M40 61 Q44 65 48 61" stroke={COLOR.ink} stroke-width="1.8" fill="none" stroke-linecap="round" />
-          </>
-        )}
-      </g>
-      <g transform="rotate(-24 92 26)">
-        <rect x="76" y="16" width="34" height="24" rx="8" fill={COLOR.cobalt} stroke={COLOR.ink} stroke-width="2.5" />
-        <path d="M78 24 L60 16" stroke={COLOR.ink} stroke-width="5" stroke-linecap="round" />
-        <path d="M108 20 C120 18 120 36 108 34" stroke={COLOR.ink} stroke-width="2.5" fill="none" />
-      </g>
-      <path d="M60 32 q2 5 0 7 q-2-2 0-7z M66 40 q2 5 0 7 q-2-2 0-7z M56 44 q2 5 0 7 q-2-2 0-7z" fill={COLOR.cobalt} />
+    <svg width="104" height="104" viewBox="0 0 104 104" aria-hidden="true" data-testid="words-cards" style={css({ flex: 'none' })}>
+      <rect x="22" y="6" width="74" height="50" rx="10" fill={COLOR.lilac} stroke={COLOR.ink} stroke-width="2.5" />
+      <rect x="14" y="26" width="74" height="50" rx="10" fill={COLOR.sun} stroke={COLOR.ink} stroke-width="2.5" />
+      <rect x="6" y="46" width="74" height="50" rx="10" fill="#F6F1E7" stroke={COLOR.ink} stroke-width="2.5" />
+      <text x="43" y="77" text-anchor="middle" font-family="Bricolage Grotesque, sans-serif" font-size={word.length > 6 ? 13 : 17} font-weight="700" fill={COLOR.ink}>{word}</text>
     </svg>
   );
 }
+
+const SAMPLE_WORD: Record<string, string> = { fr: 'raté', es: 'perdido' };
 
 export function Words({ progress: p, now, onWater, languageName, language }: { progress: Progress; now: number; onWater: () => void; languageName: string; language: string }) {
   const [flipped, setFlipped] = useState<string | null>(null);
@@ -99,7 +83,7 @@ export function Words({ progress: p, now, onWater, languageName, language }: { p
           <div data-testid="words-known" style={css({ fontFamily: FONT.display, fontSize: 96, fontWeight: 700, lineHeight: 0.88, letterSpacing: '-5px' })}>{knownNow(p)}</div>
           <div style={css({ fontSize: 14, fontWeight: 600, marginTop: 6 })}>words you know</div>
         </div>
-        <WateringFlower wilting={wilting.length > 0} />
+        <WordCards word={board[0]?.french ?? SAMPLE_WORD[language] ?? 'raté'} />
       </div>
 
       <button
@@ -126,8 +110,8 @@ export function Words({ progress: p, now, onWater, languageName, language }: { p
         })}
       >
         <span style={css({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' })}>
-          <span style={css({ fontSize: 15, fontWeight: 600 })}>{batch === 0 ? 'All your words are watered' : `Water ${batch} wilting ${batch === 1 ? 'word' : 'words'}`}</span>
-          <span style={css({ fontSize: 12, opacity: 0.7 })}>{batch === 0 ? 'They need water after a few days' : "2 min · counts toward today's goal"}</span>
+          <span style={css({ fontSize: 15, fontWeight: 600 })}>{batch === 0 ? 'No words need review' : `Review ${batch} fading ${batch === 1 ? 'word' : 'words'}`}</span>
+          <span style={css({ fontSize: 12, opacity: 0.7 })}>{batch === 0 ? 'Words come back here after a few days' : "2 min · counts toward today's goal"}</span>
         </span>
         <span style={css({ width: 42, height: 42, borderRadius: '50%', background: COLOR.tangerine, display: 'flex', alignItems: 'center', justifyContent: 'center' })}>
           <svg width="16" height="16" viewBox="0 0 12 12" aria-hidden="true">
@@ -160,7 +144,7 @@ export function Words({ progress: p, now, onWater, languageName, language }: { p
               type="button"
               data-testid="word"
               data-wilting={wilt ? 'true' : 'false'}
-              aria-label={`${w.french}${wilt ? ', wilting' : ''}. ${flip ? `Means ${w.english}` : 'Tap to see the meaning'}`}
+              aria-label={`${w.french}${wilt ? ', fading' : ''}. ${flip ? `Means ${w.english}` : 'Tap to see the meaning'}`}
               onClick={() => setFlipped(flip ? null : key)}
               style={css({ ...base, ...look })}
             >
@@ -195,7 +179,7 @@ export function WaterView({ words, onDone, onBack }: { words: SavedWord[]; onDon
         <button type="button" aria-label="Back to your words" data-testid="water-back" onClick={onBack} style={css({ width: 36, height: 36, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(255,255,255,0.55)', border: 'none', padding: 0, cursor: 'pointer' })}>
           <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path d="M11 4L6 9l5 5" stroke={COLOR.ink} stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
-        <h1 style={css({ margin: 0, flex: 1, fontFamily: FONT.display, fontSize: 26, fontWeight: 700, letterSpacing: '-0.8px' })}>Water your words</h1>
+        <h1 style={css({ margin: 0, flex: 1, fontFamily: FONT.display, fontSize: 26, fontWeight: 700, letterSpacing: '-0.8px' })}>Review fading words</h1>
       </div>
 
       <div style={css({ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8, marginTop: 28 })}>

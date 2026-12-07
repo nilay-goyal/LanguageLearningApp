@@ -1,23 +1,29 @@
-// "Finish setting up" (V10FinishSetup.dc.html): what the popup shows instead of Home when onboarding was closed
-// part-way. Their flower is still a seed, the setup steps are listed with the finished ones ticked, and one
-// button reopens onboarding at the first unfinished card.
+// "Finish setting up" (V18_07_FinishSetup.dc.html): what the popup shows instead of Home when onboarding was closed
+// part-way. The setup steps are listed with the finished ones ticked, and one button reopens onboarding at the
+// first unfinished card.
 import { setupLine, setupRows } from '../onboarding/finish';
-import { Seed } from '../onboarding/cards';
 import type { Progress } from '../progress/types';
 import { CircleButton, COLOR, css, FONT } from '../ui';
 
-export function FinishSetup({ progress, accounts, signedIn = false, onFinish }: { progress: Progress; accounts: boolean; signedIn?: boolean; onFinish: () => void }) {
-  const rows = setupRows(progress, accounts, signedIn);
+export function FinishSetup({ progress, onFinish }: { progress: Progress; onFinish: () => void }) {
+  const rows = setupRows(progress);
   return (
     <div
       data-testid="finish-setup"
-      style={css({ width: 360, height: 600, boxSizing: 'border-box', borderRadius: 24, position: 'relative', overflow: 'hidden', fontFamily: FONT.body, background: COLOR.sun, color: COLOR.ink, padding: 22, display: 'flex', flexDirection: 'column' })}
+      style={css({ width: 360, height: 600, boxSizing: 'border-box', borderRadius: 0, position: 'relative', overflow: 'hidden', fontFamily: FONT.body, background: COLOR.sun, color: COLOR.ink, padding: 22, display: 'flex', flexDirection: 'column' })}
     >
       <div className="es" style={css({ display: 'flex', justifyContent: 'center', marginTop: 4 })}>
-        <Seed size={120} />
+        <svg width="130" height="112" viewBox="0 80 202 174" role="img" aria-label="A TV with a caption" style={css({ margin: '6px auto 0', display: 'block' })}>
+          <rect x="6" y="88" width="190" height="130" rx="24" fill={COLOR.white} stroke={COLOR.ink} stroke-width="3" />
+          <rect x="20" y="102" width="162" height="102" rx="14" fill={COLOR.ink} />
+          <text x="101" y="158" text-anchor="middle" font-family="Inter, sans-serif" font-size="13" font-weight="500" fill={COLOR.white}>
+            I think we <tspan fill={COLOR.sun} text-decoration="underline">raté</tspan> the train.
+          </text>
+          <path d="M56 218 L44 248 M146 218 L158 248 M34 248 H56 M146 248 H168" stroke={COLOR.ink} stroke-width="3" stroke-linecap="round" />
+        </svg>
       </div>
       <h1 className="e1" style={css({ margin: '6px 0 0', textAlign: 'center', fontFamily: FONT.display, fontSize: 32, fontWeight: 600, lineHeight: 1.06, letterSpacing: '-1px' })}>
-        Your flower is still a <span style={css({ display: 'inline-block', background: COLOR.ink, color: COLOR.sun, borderRadius: 999, padding: '0 14px 3px' })}>seed</span>
+        Your plan is almost <span style={css({ display: 'inline-block', background: COLOR.ink, color: COLOR.sun, borderRadius: 999, padding: '0 14px 3px' })}>ready</span>
       </h1>
       <p className="e2" data-testid="finish-line" style={css({ margin: '8px 0 0', textAlign: 'center', fontSize: 14 })}>{setupLine(rows)}</p>
       <ol className="e3" aria-label="Setup steps" style={css({ listStyle: 'none', margin: '18px 0 0', padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: 9, background: COLOR.cream, border: `2px solid ${COLOR.ink}`, borderRadius: 26 })}>

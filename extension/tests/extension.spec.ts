@@ -11,7 +11,7 @@ import { closeInstallTab, fakeWatchPage, type FakeOptions, LINE_LENGTH, LINE_SPA
 
 declare const chrome: { storage: { local: { set(items: object): Promise<void>; get(key: string | string[]): Promise<Record<string, any>> } }; runtime: { sendMessage(message: unknown): Promise<unknown> } };
 
-const EXTENSION = resolve('.output/chrome-mv3-dev');
+const EXTENSION = resolve('build/chrome-mv3-dev');
 /** Allowed gap between the video clock and the caption on screen. */
 const SYNC_TOLERANCE = 0.1;
 
@@ -248,7 +248,7 @@ test('shows the version on the development label', async () => {
   const page = await openWatch();
   await expectCaption(page, /^en1 line/);
   const label = await page.evaluate(() => document.getElementById('subtitle-learning-root')!.shadowRoot!.querySelector<HTMLElement>('[data-testid="debug-label"]')!.innerText);
-  expect(label).toMatch(/^v0\.7\.0 \d\d-\d\d \d\d:\d\d · timeline · 1\/1 files/);
+  expect(label).toMatch(/^v1\.0\.0 \d\d-\d\d \d\d:\d\d · timeline · 1\/1 files/);
 });
 
 /** Starts a learner at a stage where switches are frequent, and speeds up the video. */
@@ -690,7 +690,7 @@ async function reachTheEnd(page: Page) {
   await expect(page.getByTestId('end-card')).toBeVisible({ timeout: 20_000 });
 }
 
-test('end card: says the goal is done, pays the gems once, and shows the streak', async () => {
+test('end card: says the goal is done, pays the goal once, and shows the streak', async () => {
   apiHandler = numbered;
   await worker.evaluate((day) => chrome.storage.local.set({ 'progress:fr': { version: 1, secsByDay: { [day]: 25 * 60 } } }), localDay());
   const page = await openAtStage(250);
@@ -698,7 +698,8 @@ test('end card: says the goal is done, pays the gems once, and shows the streak'
 
   await expect(page.getByTestId('end-headline')).toHaveText('Goal done!');
   await expect(page.getByTestId('end-summary')).toContainText('streak now 1 day');
-  await expect(page.getByTestId('end-gems')).toHaveText('+10 gems');
+  // Gems are not shown at launch, but the day's goal is still paid exactly once.
+  await expect(page.getByTestId('end-gems')).toHaveCount(0);
   const p = await progressNow();
   expect(p.gems).toBe(10);
   expect(p.quests.items.find((q: any) => q.id === 'goal').claimed).toBe(true);
@@ -844,12 +845,12 @@ test('the developer panel can fill the popup with a learner like the design, and
 
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${id}/popup.html`);
-  await expect(popup.getByTestId('streak')).toHaveText('12 day');
-  await expect(popup.getByTestId('minutes')).toHaveText('14/20');
+  await expect(popup.getByTestId('streak')).toHaveText('12');
+  await expect(popup.getByTestId('minutes')).toHaveText('14 / 20 min');
   await popup.getByTestId('tab-words').click();
   await expect(popup.getByTestId('words-known')).toHaveText('342');
-  await popup.getByTestId('tab-quests').click();
-  await expect(popup.getByTestId('quests-heading')).toContainText('2 quests left today');
+  await popup.getByTestId('tab-progress').click();
+  await expect(popup.getByTestId('progress-level')).toBeVisible();
 
   await dev.getByTestId('clear-progress').click();
   await expect(dev.getByTestId('demo-note')).toContainText('Progress cleared');

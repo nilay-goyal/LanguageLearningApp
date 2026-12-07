@@ -29,6 +29,7 @@ export type Action =
   | { type: 'water'; results: { french: string; english: string; gotIt: boolean }[] }
   | { type: 'onboarding'; answers: Partial<Onboarding> }
   | { type: 'interest'; language: string }
+  | { type: 'interestService'; id: string }
   | { type: 'seenHowItWorks' }
   | { type: 'milestoneSeen' };
 
@@ -83,6 +84,8 @@ export function applyAction(p: Progress, action: Action, now: number): { progres
       return { progress: setOnboarding(p, action.answers, now), result: {} };
     case 'interest':
       return { progress: registerInterest(p, action.language), result: {} };
+    case 'interestService':
+      return { progress: registerInterest(p, `svc:${action.id}`), result: {} };
     case 'seenHowItWorks':
       return { progress: markHowItWorksSeen(p), result: {} };
     case 'milestoneSeen':
@@ -127,6 +130,8 @@ export function isAction(value: unknown): value is Action {
     }
     case 'interest':
       return typeof a.language === 'string' && /^[a-z]{2,3}$/.test(a.language);
+    case 'interestService':
+      return typeof a.id === 'string' && /^[a-z0-9]{2,12}$/.test(a.id);
     default:
       return false;
   }

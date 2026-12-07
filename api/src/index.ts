@@ -9,10 +9,12 @@ import { LANGUAGES, type LineResult, type MeResponse, type OverBudgetResponse, t
 import { authenticate, type Tester } from './auth';
 import { storeEvents } from './events';
 import { GradeRequestSchema, gradeAnswers } from './grade';
+import { storeInterest } from './interest';
 import { LOOKUP_VERSION, lookUp, lookupKey, LookupRequestSchema } from './lookup';
 import { OpenAIError, translateBatchOpenAI } from './openai';
 import { promptVersion } from './prompt';
 import { privacyHtml } from './privacy';
+import { termsHtml } from './terms';
 import { applySuppression, storeReport } from './reports';
 import { type ModelId, translateBatch } from './translate';
 
@@ -25,6 +27,8 @@ export interface Env {
   DAILY_BUDGET_USD?: string;
   /** Shown on the privacy page, if set. */
   CONTACT_EMAIL?: string;
+  /** Cloudflare rate limiter for the public version. Absent in tests and local runs, where nothing is limited. */
+  RATE_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
   DB: D1Database;
 }
 
@@ -65,7 +69,8 @@ async function readJson(request: Request): Promise<unknown> {
 
 async function spentToday(env: Env, tester: Tester): Promise<{ overall: number; tester: number }> {
   const overall = (await env.DB.prepare('SELECT usd FROM spend WHERE day = ?').bind(today()).first<number>('usd')) ?? 0;
-  if (tester.dev) return { overall, tester: 0 };
+  // The development token and the public are limited only by the overall daily cap.
+  if (tester.dev || tester.public) return { overall, tester: 0 };
   const own = (await env.DB.prepare('SELECT usd FROM tester_spend WHERE tester = ? AND day = ?').bind(tester.id, today()).first<number>('usd')) ?? 0;
   return { overall, tester: own };
 }
@@ -75,7 +80,7 @@ function spendStatements(env: Env, tester: Tester, usd: number) {
   const add = (table: string, columns: string, values: unknown[], conflict: string) =>
     env.DB.prepare(`INSERT INTO ${table} (${columns}) VALUES (${values.map(() => '?').join(', ')}) ON CONFLICT (${conflict}) DO UPDATE SET usd = usd + excluded.usd`).bind(...values);
   const statements = [add('spend', 'day, usd', [today(), usd], 'day')];
-  if (!tester.dev) statements.push(add('tester_spend', 'tester, day, usd', [tester.id, today(), usd], 'tester, day'));
+  if (!tester.dev && !tester.public) statements.push(add('tester_spend', 'tester, day, usd', [tester.id, today(), usd], 'tester, day'));
   return statements;
 }
 
@@ -199,6 +204,8 @@ async function lookup(request: Request, env: Env, tester: Tester): Promise<Respo
 async function deleteMyData(env: Env, tester: Tester): Promise<Response> {
   // The development token isn't a person, so there's nothing of theirs to delete.
   if (tester.dev) return json({ error: 'bad_request' }, 400);
+  // The public version keeps nothing about a person on the server, so there is nothing to delete.
+  if (tester.public) return json({ ok: true });
   await env.DB.batch([
     env.DB.prepare('DELETE FROM events WHERE tester = ?').bind(tester.id),
     env.DB.prepare('DELETE FROM reports WHERE tester = ?').bind(tester.id),
@@ -216,7 +223,12 @@ export default {
       return new Response(privacyHtml(env.CONTACT_EMAIL), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
     }
 
+    if (url.pathname === '/terms' && request.method === 'GET') {
+      return new Response(termsHtml(env.CONTACT_EMAIL), { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+    }
+
     const routes: Record<string, string> = {
+      '/v1/interest': 'POST',
       '/v1/me': 'GET',
       '/v1/me/delete': 'POST',
       '/v1/translate': 'POST',
@@ -230,7 +242,25 @@ export default {
     const tester = await authenticate(request, env);
     if (!tester) return json({ error: 'unauthorized' }, 401);
 
+    // Anyone without an invite code is the public. One address can't flood the service; nothing about it is kept.
+    if (tester.public && env.RATE_LIMITER) {
+      const { success } = await env.RATE_LIMITER.limit({ key: request.headers.get('cf-connecting-ip') ?? 'unknown' });
+      if (!success) return json({ error: 'rate_limited' }, 429);
+    }
+
+    // The usage study and the study's grading belong to invited testers only. The public version collects none of it.
+    if (tester.public && (url.pathname === '/v1/events' || url.pathname === '/v1/grade')) return json({ error: 'not_available' }, 403);
+
     switch (url.pathname) {
+      case '/v1/interest': {
+        let input: unknown;
+        try {
+          input = await readJson(request);
+        } catch {
+          return json({ error: 'bad_request' }, 400);
+        }
+        return (await storeInterest(env.DB, input, today())) ? json({ ok: true }) : json({ error: 'bad_request' }, 400);
+      }
       case '/v1/me':
         return json({ ok: true, label: tester.label } satisfies MeResponse);
       case '/v1/me/delete':

@@ -5,7 +5,7 @@
 // milestone happens. The amounts and the streak freeze rules are first guesses: the designs only show the
 // "+50 gems", "+1 streak freeze" and "+100 gems" labels.
 import { daysBetween } from './dates';
-import { levelInfo, STAGE_NAMES, stageForLevel, type Stage } from './levels';
+import { levelInfo, stageForLevel, type Stage } from './levels';
 import { CATALOG } from './wardrobe';
 import type { Progress } from './types';
 import type { Streak } from './streak';
@@ -156,14 +156,6 @@ export interface MilestoneCopy {
   share: string;
 }
 
-const STAGE_SUB: Record<Stage, string> = {
-  seed: '',
-  sprout: 'You catch common phrases now.',
-  bud: 'You follow simple scenes now.',
-  bloom: 'You follow most scenes now. Headphones are waiting in your wardrobe.',
-  full: 'You follow almost everything now.',
-};
-
 /** What a level's chest holds, if it has one ("Sunglasses are waiting in your wardrobe."). */
 export function chestAt(level: number): string | null {
   const item = CATALOG.find((i) => i.level === level);
@@ -172,21 +164,17 @@ export function chestAt(level: number): string | null {
 
 export function milestoneCopy(m: Milestone, languageName: string): MilestoneCopy {
   if (m.kind === 'words100') {
-    return { big: '100 words', line: 'saved', sub: 'Every one came from a show you watched. Your flower grew a new leaf.', reward: `+${MILESTONE_GEMS.words100} gems`, tone: 'sun', share: `I saved 100 ${languageName} words from shows I watched.` };
+    return { big: '100 words', line: 'saved', sub: 'Every one came from a show you watched.', reward: '', tone: 'sun', share: `I saved 100 ${languageName} words from shows I watched.` };
   }
   if (m.kind === 'streak7') {
-    return { big: '7 days', line: 'in a row', sub: `A full week of ${languageName}. You also earned a streak freeze for the days life gets busy.`, reward: '+1 streak freeze', tone: 'tangerine', share: `I watched ${languageName} 7 days in a row.` };
+    return { big: '7 days', line: 'in a row', sub: `A full week of ${languageName}. You also earned a streak freeze for the days life gets busy.`, reward: '', tone: 'tangerine', share: `I watched ${languageName} 7 days in a row.` };
   }
+  // Moving up a stage is no longer a celebration of its own: it is an ordinary level up.
   const level = m.level ?? 1;
-  if (m.stage) {
-    const name = STAGE_NAMES[m.stage];
-    return { big: name, line: 'unlocked', sub: STAGE_SUB[m.stage], reward: `+${MILESTONE_GEMS.stage} gems`, tone: 'lilac', share: `My ${languageName} flower reached ${name}.` };
-  }
-  const chest = chestAt(level);
   return {
     big: `Level ${level}`,
     line: 'reached',
-    sub: chest ? `${chest} is waiting in your wardrobe.` : 'Every minute you watch grows your flower.',
+    sub: 'Scenes get a little harder from here.',
     reward: '',
     tone: 'lilac',
     share: `I reached level ${level} in ${languageName}.`,

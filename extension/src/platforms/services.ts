@@ -6,13 +6,15 @@ export interface ServiceInfo {
   name: string;
   /** Where "Open {name}" goes when there is nothing to resume. */
   home: string;
+  /** Matches the service's own pages, to find a tab that is already open on it. */
+  pattern: string;
 }
 
 export const SERVICE_INFO: Record<ServiceId, ServiceInfo> = {
-  netflix: { name: 'Netflix', home: 'https://www.netflix.com/browse' },
-  prime: { name: 'Prime Video', home: 'https://www.primevideo.com/' },
-  crave: { name: 'Crave', home: 'https://www.crave.ca/' },
-  youtube: { name: 'YouTube', home: 'https://www.youtube.com/' },
+  netflix: { name: 'Netflix', home: 'https://www.netflix.com/browse', pattern: 'https://www.netflix.com/*' },
+  prime: { name: 'Prime Video', home: 'https://www.primevideo.com/', pattern: 'https://www.primevideo.com/*' },
+  crave: { name: 'Crave', home: 'https://www.crave.ca/', pattern: 'https://www.crave.ca/*' },
+  youtube: { name: 'YouTube', home: 'https://www.youtube.com/', pattern: 'https://www.youtube.com/*' },
 };
 
 /** Which service an address saved for "Resume" belongs to. Netflix keeps only a path, like "/watch/123". */

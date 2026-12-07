@@ -80,6 +80,7 @@ const MAX_RESTARTS = 5;
 /** Hold this key to see the English line under the French. */
 const REVEAL_KEY = 'e';
 /** With the hover card open: save the word, or say you already know it. */
+const TIPS_KEY = 'tips';
 const SAVE_KEY = 's';
 const KNOW_KEY = 'k';
 /** After the pointer leaves a word or the card, the card waits this long, so the pointer can cross the gap. */
@@ -112,6 +113,8 @@ const PROMPT_AFTER_SECS = FAST_TEST ? 3 : 8;
 const PROMPT_RECHECK_MS = FAST_TEST ? 2000 : 6000;
 /** The end card goes away on its own after this long without being touched. */
 const END_CARD_MS = 45_000;
+/** How long the "Hold E" tip stays up before it counts as shown. */
+const REVEAL_TIP_MS = 12_000;
 
 const log = (...args: unknown[]) => {
   if (IS_DEV) console.debug('[subtitle-learning]', ...args);
@@ -149,6 +152,9 @@ export class CaptionController {
   private lastLayout: string | null = null;
   private layoutBuild = 0;
   private revealing = false;
+  /** The two first-time tips: each is shown once ever, then remembered. */
+  private tips: { hover: boolean; reveal: boolean } = { hover: false, reveal: false };
+  private revealTipSince: number | null = null;
 
   // ---- The hover card (product build) ----
   private hover: { unit: RunUnit; anchor: { x: number; top: number; bottom: number }; paused: boolean; saved: boolean } | null = null;
@@ -272,8 +278,10 @@ export class CaptionController {
     const learner = learnerKey(language);
     const record = progressKey(language);
     const seenKey = `englishSeen:${this.adapter.id}`;
-    const stored = await browser.storage.local.get([learner, LEGACY_LEARNER_KEY, record, LEGACY_PROGRESS_KEY, PACE_KEY, RELAX_TICKS_KEY, EXPOSURE_KEY, REPORTED_KEY, SETUP_KEY, seenKey, PREFS_KEY]);
+    const stored = await browser.storage.local.get([learner, LEGACY_LEARNER_KEY, record, LEGACY_PROGRESS_KEY, PACE_KEY, RELAX_TICKS_KEY, EXPOSURE_KEY, REPORTED_KEY, SETUP_KEY, seenKey, PREFS_KEY, TIPS_KEY]);
     this.englishSeen = stored[seenKey] === true;
+    const savedTips = stored[TIPS_KEY] as { hover?: boolean; reveal?: boolean } | undefined;
+    this.tips = { hover: savedTips?.hover === true, reveal: savedTips?.reveal === true };
     this.prefs = normalisePrefs(stored[PREFS_KEY]);
     // Data saved before there were two languages is French. The background moves it, but a page can start first.
     const savedLearner = stored[learner] ?? (language === 'fr' ? stored[LEGACY_LEARNER_KEY] : undefined);
@@ -402,12 +410,12 @@ export class CaptionController {
     return null;
   }
 
-  /** R: reports the French on screen, hides it from now on, and says so for a moment. */
+  /** R, or the Report link on the hover card: reports the changed words on screen, hides them from now on, and says so for a moment. */
   private onReport(): void {
     const video = this.watchedVideo;
     const session = this.session;
     const videoId = this.adapter.episodeId();
-    if (!IS_TESTER || this.needsSetup || !video || !session || !videoId) return;
+    if (this.needsSetup || !video || !session || !videoId) return;
     const reports: ReportRequest[] = [];
     for (const cue of this.store.activeAt(video.currentTime)) reports.push(...session.report(cue, videoId));
     if (reports.length === 0) return;
@@ -547,7 +555,6 @@ export class CaptionController {
       minutes: card.minutes,
       streak: card.streak,
       toGoal: card.toGoal,
-      gems: card.gems,
       understood: card.understood,
       quiz: card.quiz,
       picked: card.picked,
@@ -555,6 +562,10 @@ export class CaptionController {
       rating: card.rating,
       onPick: (answer) => void this.pickAnswer(answer),
       onRate: (rating) => this.rate(rating),
+      onClose: () => {
+        this.endCard = null;
+        this.lastKey = '';
+      },
     };
   }
 
@@ -565,11 +576,13 @@ export class CaptionController {
 
   /**
    * The "Turn on English subtitles" card, on services where the viewer has to: once the video has played for a
-   * few seconds with no subtitle file seen. It never comes back once English has been seen on this service.
+   * few seconds with no subtitle file and no caption seen. It closes the moment either shows up, and never comes
+   * back once English has been seen on this service.
    */
   private subtitlePromptProps(): CaptionProps['subtitlePrompt'] {
     if (!PRODUCT || !this.adapter.needsSubtitlePrompt || this.englishSeen || !this.onWatchPage) return null;
-    if (this.store.totalChunks > 0 || this.epPlaySecs < PROMPT_AFTER_SECS || this.adapter.adPlaying()) return null;
+    // Subtitles are on the moment a file arrives or any caption shows in the player: the card goes away without a click.
+    if (this.store.totalChunks > 0 || this.nativeText !== '' || this.epPlaySecs < PROMPT_AFTER_SECS || this.adapter.adPlaying()) return null;
     if (performance.now() < this.promptQuietUntil) return null;
     return {
       service: SERVICE_INFO[this.adapter.id].name,
@@ -590,6 +603,28 @@ export class CaptionController {
     if (this.englishSeen || !this.adapter.needsSubtitlePrompt) return;
     this.englishSeen = true;
     void browser.storage.local.set({ [`englishSeen:${this.adapter.id}`]: true });
+  }
+
+  private saveTips(): void {
+    void browser.storage.local.set({ [TIPS_KEY]: this.tips });
+  }
+
+  /**
+   * The first-time tip to show now, if any: "Hover this word" until they hover one, then "Hold E for the full English
+   * line" until they have held E (or it has been up for a while). Each appears once ever, next to a changed word.
+   */
+  private currentTip(wordOnScreen: boolean): 'hover' | 'reveal' | null {
+    if (!PRODUCT || this.hover || !wordOnScreen) return null;
+    if (!this.tips.hover) return 'hover';
+    if (this.tips.reveal || this.revealing) return null;
+    const now = performance.now();
+    this.revealTipSince ??= now;
+    if (now - this.revealTipSince > REVEAL_TIP_MS) {
+      this.tips.reveal = true;
+      this.saveTips();
+      return null;
+    }
+    return 'reveal';
   }
 
   private feedbackProps(): CaptionProps['feedback'] {
@@ -648,6 +683,10 @@ export class CaptionController {
     // Only a pause we caused is undone afterwards. If the viewer had paused, it stays paused.
     const weWillPause = this.prefs.pauseOnHover && !!video && !video.paused;
     if (weWillPause) video.pause();
+    if (!this.tips.hover) {
+      this.tips.hover = true;
+      this.saveTips();
+    }
     this.hover = { unit, anchor, paused: this.hover?.paused || weWillPause, saved: !!this.progress?.saved.some((w) => wordKey(w) === wordKey(unit)) };
     void this.fetchLookup(unit);
     // Looking a word up means it wasn't known, which weakens it in the word list.
@@ -755,6 +794,10 @@ export class CaptionController {
       onKnow: () => this.knowHovered(),
       onEasier: () => this.stepPace(-1),
       onHarder: () => this.stepPace(1),
+      onReport: () => {
+        this.onReport();
+        this.closeHover();
+      },
       onEnter: () => clearTimeout(this.hoverTimer),
       onLeave: () => this.scheduleClose(),
     };
@@ -787,6 +830,10 @@ export class CaptionController {
       return;
     }
     if (key !== REVEAL_KEY) return;
+    if (down && !this.tips.reveal) {
+      this.tips.reveal = true;
+      this.saveTips();
+    }
     if (down && !this.revealing) {
       // Remember what is being revealed, to record how long the English is held and how fast the line is.
       const french = this.frenchNow();
@@ -1110,6 +1157,11 @@ export class CaptionController {
       this.endCard = null;
       this.lastKey = '';
     }
+    // Playing again well before the end (they went back, or the next thing started) closes it too.
+    if (this.endCard && !video.ended && Number.isFinite(video.duration) && video.duration - video.currentTime > END_WINDOW_SECS + 10) {
+      this.endCard = null;
+      this.lastKey = '';
+    }
     this.maybeAskFeedback(video);
   }
 
@@ -1135,6 +1187,8 @@ export class CaptionController {
       this.watchVideo(null);
       this.host.remove();
       this.hideStyle.remove();
+      // Leaving the player takes the end card with it.
+      this.endCard = null;
       this.lastKey = '';
       return;
     }
@@ -1148,13 +1202,14 @@ export class CaptionController {
     const shown = active.map((cue) => ({ ...cue, lines: this.displayLines(cue) }));
     this.noteFrench(video.paused);
 
-    const key = JSON.stringify([source, shown.map((c) => c.lines), this.nativeText, this.nativePlacement, this.box, this.style, debug, this.toast, this.feedback?.stage, this.hoverSignature(), this.endCardSignature()]);
+    const tip = this.currentTip(shown.some((c) => c.lines.some((l) => l.some((r) => r.unit))));
+    const key = JSON.stringify([source, shown.map((c) => c.lines), this.nativeText, this.nativePlacement, this.box, this.style, debug, this.toast, this.feedback?.stage, this.hoverSignature(), this.endCardSignature(), !!this.subtitlePromptProps(), tip]);
     if (key === this.lastKey) return;
     this.lastKey = key;
 
     const blocks = buildBlocks(source, shown, this.nativeText, this.nativePlacement, this.bottomOffset);
     render(
-      <Caption blocks={blocks} box={this.box} style={this.style} debug={debug} toast={this.toast ?? undefined} feedback={this.feedbackProps()} subtitlePrompt={this.subtitlePromptProps()} tint={this.prefs.tint} product={PRODUCT} hover={this.hoverProps()} endCard={this.endCardProps()} onWord={PRODUCT ? this.onWord : undefined} onWordLeave={this.onWordLeave} />,
+      <Caption blocks={blocks} box={this.box} style={this.style} debug={debug} toast={this.toast ?? undefined} feedback={this.feedbackProps()} subtitlePrompt={this.subtitlePromptProps()} tint={this.prefs.tint} product={PRODUCT} hover={this.hoverProps()} endCard={this.endCardProps()} tip={tip} onWord={PRODUCT ? this.onWord : undefined} onWordLeave={this.onWordLeave} />,
       this.mount,
     );
 

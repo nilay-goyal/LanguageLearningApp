@@ -10,7 +10,7 @@ import type { Progress } from '../src/progress/types';
 
 declare const chrome: { storage: { local: { set(items: object): Promise<void>; get(key?: string | string[] | null): Promise<Record<string, any>>; clear(): Promise<void> } } };
 
-const EXTENSION = resolve('.output/chrome-mv3-preview');
+const EXTENSION = resolve('build/chrome-mv3-preview');
 let context: BrowserContext;
 let worker: Worker;
 let profile: string;
@@ -57,7 +57,8 @@ async function popup(): Promise<Page> {
   return page;
 }
 
-test('onboarding ends with sign-up, and signing in finishes setup', async () => {
+// Sign-up is no longer part of onboarding and nobody is asked to sign in (Phase 6 brings it back on the end card).
+test.skip('onboarding ends with sign-up, and signing in finishes setup', async () => {
   const page = await context.newPage();
   // A first click on the icon: onboarding runs inside the popup.
   await page.goto(url('popup.html'));
@@ -91,7 +92,8 @@ test('onboarding ends with sign-up, and signing in finishes setup', async () => 
   expect(s['progress:fr'].onboarding).toMatchObject({ done: true, step: 6 });
 });
 
-test('the popup asks for sign-in until someone has signed in', async () => {
+// Sign-up is no longer part of onboarding and nobody is asked to sign in (Phase 6 brings it back on the end card).
+test.skip('the popup asks for sign-in until someone has signed in', async () => {
   await setUp(false);
   const page = await context.newPage();
   await page.goto(url('popup.html'));
@@ -167,23 +169,24 @@ test('settings: learning, captions, where you watch, help', async () => {
     await expect.poll(async () => (await stored('prefs')).prefs[key]).toBe(false);
   }
 
-  // Where you watch: add Crave; the last one left can't be switched off; YouTube is coming soon.
+  // Where you watch: add Crave; the last one left can't be switched off; YouTube is a beta that can be switched on.
   await page.getByTestId('settings-service-crave').click();
   await expect.poll(async () => (await stored('progress:fr'))['progress:fr'].onboarding.services).toEqual(['netflix', 'prime', 'crave']);
-  await expect(page.getByTestId('settings-service-youtube')).toBeDisabled();
+  await expect(page.getByTestId('settings-service-youtube')).toBeEnabled();
   await page.getByTestId('settings-service-prime').click();
   await page.getByTestId('settings-service-crave').click();
   await expect.poll(async () => (await stored('progress:fr'))['progress:fr'].onboarding.services).toEqual(['netflix']);
   await expect(page.getByTestId('settings-service-netflix')).toBeDisabled();
 
-  // Terms and privacy are empty links until the website exists: they open nothing.
-  let opened = 0;
-  context.on('page', () => opened++);
+  // Terms and privacy open the pages served by the API, each in its own tab.
+  const opened: string[] = [];
+  context.on('page', (p) => opened.push(p.url()));
   await page.getByTestId('settings-terms').click();
   await page.getByTestId('settings-privacy').click();
-  await page.waitForTimeout(500);
-  expect(opened).toBe(0);
-  await expect(page.getByTestId('settings-version')).toHaveText('0.7.0');
+  await expect.poll(() => opened.length).toBe(2);
+  expect(opened.some((u) => u.endsWith('/terms'))).toBe(true);
+  expect(opened.some((u) => u.endsWith('/privacy'))).toBe(true);
+  await expect(page.getByTestId('settings-version')).toHaveText('1.0.0');
 
   // Help: How it works.
   await page.getByTestId('settings-how').click();
@@ -216,7 +219,7 @@ test('free plan: "Add a language" leads to Pro, and Pro can add any language tha
 
   // Both languages are in the switcher now, with one streak between them and nothing to switch away from.
   await page.getByTestId('language-chip').click();
-  await expect(page.getByTestId('language-switcher')).toContainText('One streak for all of them. Each has its own flower.');
+  await expect(page.getByTestId('language-switcher')).toContainText('One streak for all of them. Each keeps its own progress.');
   await expect(page.getByTestId('switcher-fr')).toBeVisible();
   await expect(page.getByTestId('switcher-es')).toContainText('Learning now');
   await expect(page.getByTestId('switcher-switch')).toHaveCount(0);
@@ -238,7 +241,8 @@ test('on the free plan "Switch to a different language" still works, through the
   await expect(page.getByTestId('card-level')).toContainText('How much Spanish do you know?');
 });
 
-test('signing out brings back sign-in, and deleting everything starts setup again', async () => {
+// Sign-up is no longer part of onboarding and nobody is asked to sign in (Phase 6 brings it back on the end card).
+test.skip('signing out brings back sign-in, and deleting everything starts setup again', async () => {
   await setUp(true);
   const page = await popup();
   await page.getByTestId('settings-button').click();

@@ -1,56 +1,68 @@
-// The privacy policy page, served at /privacy. Plain language, for the tester study.
+// The privacy policy, served at /privacy. It describes exactly what the store version sends and keeps.
+// If the code starts collecting anything new, change this page first and tell users in the extension.
 
-const escape = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+import { page, reachLine, UPDATED } from './pages';
 
 export function privacyHtml(contact?: string): string {
-  const reach = contact
-    ? `email <a href="mailto:${escape(contact)}">${escape(contact)}</a>`
-    : 'contact the person who gave you your invite code';
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy: Subtitle Learning test</title>
-<style>
-  body { font: 17px/1.55 Georgia, serif; max-width: 40rem; margin: 3rem auto; padding: 0 1.25rem; color: #191816; background: #f3eee5; }
-  h1 { font-size: 1.7rem; } h2 { font-size: 1.15rem; margin-top: 2rem; }
-  a { color: #24406b; } li { margin: .3rem 0; }
-</style></head><body>
-<h1>Privacy: Subtitle Learning test</h1>
-<p>This is a small, invite-only test of a browser extension that turns some of the words in your Netflix subtitles into French, so you can learn French while you watch. This page says what the test collects. It is written for the people taking part, who must be 18 or older.</p>
+  const reach = reachLine(contact);
+  return page(
+    'Privacy Policy: Subtitle Learning',
+    `<h1>Privacy Policy</h1>
+<p class="meta">Subtitle Learning · Last updated ${UPDATED}</p>
 
-<h2>What we collect</h2>
+<p>Subtitle Learning is a browser extension that turns some of the English subtitles on a streaming site into French or Spanish, so you can learn a language while you watch. It is run by Nilay Goyal, an individual in Ontario, Canada ("we", "us"). This page says what the extension keeps on your computer, what it sends to us, and who else sees it.</p>
+
+<div class="short">
+  <p><b>The short version.</b></p>
+  <ul>
+    <li>We have no accounts. We never ask for your name, email, password or payment details.</li>
+    <li>Your progress, saved words and settings stay on your computer.</li>
+    <li>To change the subtitles, the lines you are watching are sent to our server and to OpenAI to be translated.</li>
+    <li>No ads, no tracking, no analytics, no cookies. We do not sell or share data for advertising.</li>
+  </ul>
+</div>
+
+<h2>What stays on your computer</h2>
+<p>Your progress, streak, saved words, the words you have met, your settings, the language and streaming sites you chose, and the page you stopped on (so the Open button can take you back). This is stored by your browser through the extension. None of it is sent to us. "Delete my data and start over" in Settings, or removing the extension, erases it.</p>
+
+<h2>What we receive while you watch</h2>
 <ul>
-  <li><b>How you use it:</b> minutes of use, how far along the course you are, how much French was shown, how often you hold E to see the English, and whether you paused or skipped back just after French appeared.</li>
-  <li><b>Your answers:</b> the short "how was it?" ratings after an episode, and your answers to the recall checks (which French words you remembered).</li>
-  <li><b>Technical problems:</b> error messages and counts, and the version of the extension.</li>
-  <li><b>Reports:</b> if you press R on French you think is wrong, we save that French, the English subtitle line it came from, and the stage you were at. This is the only time any subtitle text is saved, and only for the line you reported.</li>
-  <li><b>Speech speed:</b> a rough bucket (for example "about 120 to 150 words a minute") for each episode, never the show's name.</li>
+  <li><b>Subtitle lines.</b> The English subtitle lines of the video you are watching, with the line before and after for context, are sent to our server and passed to OpenAI, which writes the translation. The extension reads the subtitle file your player has already downloaded. It does not copy, download or store the video or audio.</li>
+  <li><b>An episode identifier.</b> The number or code from the streaming site's own address for the video (not its title). We use it so one episode is translated once and reused for everyone. It is stored with the saved translation and is not linked to you.</li>
+  <li><b>Saved translations.</b> The translated phrases are kept against a fingerprint (a one-way hash) of each English line. The English text itself is not stored.</li>
+  <li><b>Word lookups.</b> When you open a word's card, that word, the English it replaced and sometimes its line are sent to OpenAI for the meaning and pronunciation. The answer is kept against a fingerprint of the word pair. The line is not kept.</li>
+  <li><b>Reports.</b> If you press R or choose Report on a word that looks wrong, we store the English line, the translated text, the language, the episode identifier and your level number, so the problem can be reviewed. This is the only time subtitle text is kept. We aim to delete reports within 90 days of review.</li>
+  <li><b>Interest taps.</b> If you tap a language or streaming site marked "Soon", we add one to a daily counter for it. Nothing identifies you.</li>
+  <li><b>Your internet address.</b> Every request to our server carries it. We use it only to stop one address from flooding the service, and we do not store it. Our hosting provider may keep ordinary server logs under its own policy.</li>
 </ul>
 
 <h2>What we do not collect</h2>
 <ul>
-  <li>Your name, email address or IP address. We don't ask for them, and the invite code you were given is stored only as a one-way hash.</li>
-  <li>What you watch: no show titles, no Netflix video IDs, no viewing history.</li>
-  <li>Your Netflix account, password or payment details.</li>
-  <li>Subtitle text, other than the reported lines described above.</li>
+  <li>Your name, email address, account, password or payment details.</li>
+  <li>What you watch. We keep no viewing history and no show titles.</li>
+  <li>Any usage tracking or analytics, and no advertising data.</li>
 </ul>
 
-<h2>How the translation works</h2>
-<p>The English subtitle lines of what you watch are sent to our server, and from there to OpenAI, to be translated into French. OpenAI is bound by its own terms for how it handles that text. The French that comes back is saved against a fingerprint of each line, never the English itself, so the same line can be reused for the next viewer.</p>
-<p>If you hover a French word to see what it means, that word, the English it replaced and its line are sent to look up the meaning. The answer is saved against a fingerprint of the word and the English it replaced, so neither is kept, and the line is not saved at all.</p>
-
-<h2>Where it is kept, and for how long</h2>
-<p>Data is stored with Cloudflare. Usage data and recall answers are kept for the length of the test and up to 90 days after it, then deleted. Reported lines are deleted once they have been reviewed.</p>
-
-<h2>Your choices</h2>
+<h2>Who else handles data</h2>
 <ul>
-  <li><b>Delete everything:</b> choose "Delete my data" in the extension's panel. It erases your usage data, answers and reports from our server and switches your invite code off.</li>
-  <li><b>Stop any time:</b> remove the extension. Nothing more is sent.</li>
-  <li><b>Questions:</b> ${reach}.</li>
+  <li><b>OpenAI</b> receives subtitle lines and word lookups to produce translations and meanings. It handles that text under its own terms and privacy policy.</li>
+  <li><b>Cloudflare</b> hosts our service and database, where saved translations, meanings, reports and interest counters are kept.</li>
 </ul>
+<p>These providers may process data in Canada, the United States or other countries. We do not sell data, and we do not use it for advertising, credit or lending decisions.</p>
 
-<h2>Netflix</h2>
-<p>This extension is not made or endorsed by Netflix. It changes how subtitles are shown on a page you are already watching; it doesn't copy or download video. Netflix's own terms of use still apply to your account.</p>
+<h2>How long we keep it</h2>
+<p>Saved translations and word meanings are kept so repeat requests are fast and free. They are not tied to a person, and we may delete them at any time. Reports are deleted after review, aiming for within 90 days. Interest counters are anonymous totals.</p>
 
-<p><small>Version 1 of this policy, for the test.</small></p>
-</body></html>`;
+<h2>Your choices and rights</h2>
+<p>You control the data on your computer from Settings. Because we do not keep anything that identifies you, there is usually nothing on our side to look up or delete. If you sent a report and want it removed, ${reach} and tell us the line. If you live where privacy law gives you rights over your information (for example Canada's PIPEDA, the EU and UK GDPR, or California's CCPA), you can ask us what we hold, to correct it, or to delete it, and we will answer.</p>
+
+<h2>Children</h2>
+<p>Subtitle Learning is not for children under 13, and we do not knowingly collect information from them. The extension collects nothing that identifies anyone.</p>
+
+<h2>Changes to this page</h2>
+<p>If we change what is collected or how it is used, we will update this page and its date, and we will tell you inside the extension before the new collection starts.</p>
+
+<h2>Contact</h2>
+<p>Questions or requests: ${reach}.</p>`,
+  );
 }

@@ -49,6 +49,8 @@ export interface CaptionProps {
   subtitlePrompt?: SubtitlePromptProps | null;
   /** Show the translated words in a warm tint (the default). Off, they look like the rest of the caption. */
   tint?: boolean;
+  /** A first-time tip, drawn next to the caption: once ever for each. It never pauses the video. */
+  tip?: 'hover' | 'reveal' | null;
 }
 
 export const CAPTION_CSS = `
@@ -91,9 +93,35 @@ export const CAPTION_CSS = `
   font: 13px/1.3 -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
 }
 ${FEEDBACK_CSS}
+.tip {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #f6f3ec;
+  color: #121212;
+  border: 2px solid #121212;
+  font: 600 14px/1.2 -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+  text-shadow: none;
+  pointer-events: none;
+}
+.tip.above { bottom: calc(100% + 10px); }
+.tip.below { top: calc(100% + 10px); }
+.tip kbd {
+  display: inline-block;
+  margin: 0 2px;
+  padding: 0 6px;
+  border: 1.5px solid #121212;
+  border-radius: 5px;
+  font: 700 12px/17px -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+}
 `;
 
-export function Caption({ blocks, box, style, debug, toast, feedback, subtitlePrompt, tint, product, hover, endCard, onWord, onWordLeave }: CaptionProps) {
+export function Caption({ blocks, box, style, debug, toast, feedback, subtitlePrompt, tint, product, hover, endCard, tip, onWord, onWordLeave }: CaptionProps) {
+  // The tip sits beside the first caption that has a changed word in it.
+  const tipBlock = tip ? blocks.findIndex((b) => b.lines.some((l) => l.some((r) => r.unit))) : -1;
   const fontSize = `${Math.min(72, Math.max(14, box.height * style.fontRatio))}px`;
   const active = hover ? unitKey(hover.state.unit) : null;
   return (
@@ -113,6 +141,11 @@ export function Caption({ blocks, box, style, debug, toast, feedback, subtitlePr
             textShadow: style.textShadow,
           }}
         >
+          {b === tipBlock && tip && (
+            <div class={`tip ${block.y === 'top' ? 'below' : 'above'}`} data-testid="tip" role="status">
+              {tip === 'hover' ? 'Hover this word' : <>Hold <kbd>E</kbd> for the full English line</>}
+            </div>
+          )}
           {block.lines.map((line, l) => (
             <div class="line" key={l}>
               {line.map((run, r) => {

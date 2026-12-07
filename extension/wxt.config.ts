@@ -13,7 +13,7 @@ const cliMode = modeFlag >= 0 ? process.argv[modeFlag + 1] : undefined;
 
 export default defineConfig({
   srcDir: '.',
-  outDir: cliMode === 'tester-test' ? '.output-test' : '.output',
+  outDir: cliMode === 'tester-test' ? 'build-test' : 'build',
   hooks: {
     // The UI gallery and the developer panel link are for development only, so every other build leaves them out.
     'entrypoints:found': (wxt, infos) => {

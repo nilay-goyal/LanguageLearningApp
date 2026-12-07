@@ -131,16 +131,17 @@ describe('milestones', () => {
     expect(addWatch(maxed, 20 * MIN, NOV6).streak.freezes).toBe(FREEZE_CAP_PRO);
   });
 
-  it('reads the way the designs do, with the language filled in', () => {
-    expect(milestoneCopy({ kind: 'words100' }, 'French')).toMatchObject({ big: '100 words', line: 'saved', reward: '+50 gems' });
-    expect(milestoneCopy({ kind: 'streak7' }, 'Spanish')).toMatchObject({ big: '7 days', line: 'in a row', reward: '+1 streak freeze' });
+  it('reads the way the V18 designs do, with the language filled in', () => {
+    expect(milestoneCopy({ kind: 'words100' }, 'French')).toMatchObject({ big: '100 words', line: 'saved', sub: 'Every one came from a show you watched.', reward: '' });
+    expect(milestoneCopy({ kind: 'streak7' }, 'Spanish')).toMatchObject({ big: '7 days', line: 'in a row', reward: '' });
     expect(milestoneCopy({ kind: 'streak7' }, 'Spanish').sub).toContain('A full week of Spanish.');
-    expect(milestoneCopy({ kind: 'level', level: 40, stage: 'bloom' }, 'French')).toMatchObject({ big: 'Bloom', line: 'unlocked', reward: '+100 gems' });
-    expect(milestoneCopy({ kind: 'level', level: 40, stage: 'bloom' }, 'French').sub).toBe('You follow most scenes now. Headphones are waiting in your wardrobe.');
-    expect(milestoneCopy({ kind: 'level', level: 13 }, 'French')).toMatchObject({ big: 'Level 13', line: 'reached', reward: '' });
-    expect(milestoneCopy({ kind: 'level', level: 13 }, 'French').sub).toBe('Sunglasses is waiting in your wardrobe.');
-    expect(chestAt(13)).toBe('Sunglasses');
-    expect(chestAt(14)).toBeNull();
+    expect(milestoneCopy({ kind: 'level', level: 13 }, 'French')).toMatchObject({ big: 'Level 13', line: 'reached', sub: 'Scenes get a little harder from here.', reward: '' });
+  });
+
+  it('shows moving up a stage as an ordinary level up, with no flower stage celebration', () => {
+    const copy = milestoneCopy({ kind: 'level', level: 40, stage: 'bloom' }, 'French');
+    expect(copy).toMatchObject({ big: 'Level 40', line: 'reached', reward: '' });
+    expect(JSON.stringify(copy)).not.toMatch(/bloom|flower|wardrobe/i);
   });
 });
 

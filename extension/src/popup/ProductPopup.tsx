@@ -9,7 +9,6 @@ import { ACCOUNTS_ENABLED } from '../config';
 import { needsSetup, nextCard } from '../onboarding/finish';
 import { FinishSetup } from './FinishSetup';
 import { joinNames, mainService, resumeUrl, SERVICE_INFO } from '../platforms/services';
-import { Forecast } from './Forecast';
 import { OnboardingFlow } from '../onboarding/Flow';
 import { Home } from './Home';
 import { Settings } from './Settings';
@@ -18,13 +17,13 @@ import { type Account, endPlan, planOf, saveAccount, startTrial, watchAccount } 
 import { Milestone } from './Milestone';
 import { LanguageFlow } from './LanguageFlow';
 import { HowItWorks } from './HowItWorks';
-import { Journey } from './Journey';
+import { Progress as ProgressTab } from './Progress';
 import { Quests } from './Quests';
 import { Wardrobe } from './Wardrobe';
 import { Words, WaterView } from './Words';
 import { questsLeft } from '../progress';
 
-const BACKGROUND: Record<TabId, string> = { home: COLOR.sun, words: COLOR.pink, journey: COLOR.cobalt, quests: COLOR.tangerine, wardrobe: COLOR.lilac };
+const BACKGROUND: Record<TabId, string> = { home: COLOR.sun, words: COLOR.pink, progress: COLOR.cobalt, quests: COLOR.tangerine, wardrobe: COLOR.lilac };
 
 const pageCss = `${PAGE_FONT_CSS}
 html, body { margin: 0; width: 360px; height: 600px; overflow: hidden; }
@@ -44,9 +43,9 @@ export function ProductPopup() {
   const [pro, setPro] = useState(false);
   /** undefined until the account has been read; null if nobody is signed in. */
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
-  const [forecast, setForecast] = useState(false);
   const [water, setWater] = useState<SavedWord[] | null>(null);
   const [enabled, setEnabled] = useState(true);
+  const [serviceTab, setServiceTab] = useState<{ id: number; windowId: number } | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(
@@ -77,12 +76,23 @@ export function ProductPopup() {
     document.body.style.background = colour;
   }, [colour]);
 
+  const wanted = progress ? SERVICE_INFO[mainService(progress.lastWatch, progress.onboarding?.services)].pattern : null;
+  useEffect(() => {
+    if (!wanted) return;
+    void browser.tabs
+      .query({ url: wanted })
+      .then((tabs) => {
+        const tab = tabs.find((t) => t.id !== undefined);
+        setServiceTab(tab && tab.id !== undefined ? { id: tab.id, windowId: tab.windowId } : null);
+      })
+      .catch(() => setServiceTab(null));
+  }, [wanted]);
+
   if (!progress || (ACCOUNTS_ENABLED && account === undefined)) return <style>{pageCss}</style>;
-  const signedIn = !!account;
 
   // Setup isn't finished. Onboarding runs right here in the popup: from the first card for someone new, and if they
   // closed it part-way the popup offers to finish it ("Finish setting up") and picks up at the next card.
-  if (needsSetup(progress, ACCOUNTS_ENABLED, signedIn)) {
+  if (needsSetup(progress)) {
     if (brandNew || resumeAt !== null) {
       return (
         <>
@@ -96,7 +106,7 @@ export function ProductPopup() {
     return (
       <>
         <style>{pageCss}</style>
-        <FinishSetup progress={progress} accounts={ACCOUNTS_ENABLED} signedIn={signedIn} onFinish={() => setResumeAt(nextCard(progress, ACCOUNTS_ENABLED, signedIn))} />
+        <FinishSetup progress={progress} onFinish={() => setResumeAt(nextCard(progress))} />
       </>
     );
   }
@@ -115,6 +125,14 @@ export function ProductPopup() {
   const service = mainService(progress.lastWatch, picked);
   // A saved resume place is a path on Netflix or a full address on another service.
   const open = (address?: string | null) => void browser.tabs.create({ url: address ? resumeUrl(address) : SERVICE_INFO[service].home });
+  // If the service is already open in a tab (the extension may see tabs on the sites it runs on), the button goes back to it.
+  const goToService = async () => {
+    if (serviceTab) {
+      await browser.tabs.update(serviceTab.id, { active: true }).catch(() => undefined);
+      await browser.windows.update(serviceTab.windowId, { focused: true }).catch(() => undefined);
+      window.close();
+    } else open();
+  };
 
   const toggle = () => {
     void browser.storage.local.set({ [ENABLED_KEY]: !enabled });
@@ -141,11 +159,11 @@ export function ProductPopup() {
     }
     switch (tab) {
       case 'home':
-        return <Home progress={progress} languageName={LANGUAGE_INFO[language].name} serviceName={SERVICE_INFO[service].name} now={now} enabled={enabled} onToggle={toggle} onSettings={() => setSettings(true)} onWardrobe={() => setTab('wardrobe')} onResume={() => open(progress.lastWatch)} onLanguage={() => setSwitching(true)} />;
+        return <Home progress={progress} languageName={LANGUAGE_INFO[language].name} serviceName={SERVICE_INFO[service].name} now={now} enabled={enabled} fadingWords={wiltingWords(progress, now).length} onToggle={toggle} onSettings={() => setSettings(true)} serviceOpen={!!serviceTab} onOpen={() => void goToService()} onLanguage={() => setSwitching(true)} onReview={() => setTab('words')} />;
       case 'words':
         return <Words progress={progress} language={language} languageName={LANGUAGE_INFO[language].name} now={now} onWater={() => setWater(wiltingWords(progress, now).slice(0, WATER_BATCH))} />;
-      case 'journey':
-        return forecast ? <Forecast progress={progress} now={now} onBack={() => setForecast(false)} /> : <Journey progress={progress} languageName={LANGUAGE_INFO[language].name} now={now} resumeLabel={progress.lastWatch ? 'Resume your episode' : `Open ${SERVICE_INFO[service].name}`} onResume={() => open(progress.lastWatch)} onForecast={() => setForecast(true)} />;
+      case 'progress':
+        return <ProgressTab progress={progress} languageName={LANGUAGE_INFO[language].name} now={now} onWords={() => setTab('words')} />;
       case 'quests':
         return <Quests progress={progress} now={now} onClaimQuest={(id: QuestId) => void sendAction({ type: 'claimQuest', id }, language)} onClaimChallenge={() => void sendAction({ type: 'claimChallenge' }, language)} />;
       case 'wardrobe':
@@ -156,9 +174,9 @@ export function ProductPopup() {
   return (
     <>
       <style>{pageCss}</style>
-      <div style={css({ position: 'relative', width: 360, height: 600, borderRadius: 24, overflow: 'hidden' })}>
+      <div style={css({ position: 'relative', width: 360, height: 600, borderRadius: 0, overflow: 'hidden' })}>
         {content()}
-        {!water && <WavyNav active={tab} onSelect={(next) => { setForecast(false); setTab(next); }} questsLeft={questsLeft(progress)} />}
+        {!water && <WavyNav active={tab} onSelect={setTab} questsLeft={questsLeft(progress)} />}
         {milestone && !showHow && !switching && !water && <Milestone copy={milestoneCopy(milestone, LANGUAGE_INFO[language].name)} onClose={() => void sendAction({ type: 'milestoneSeen' }, language)} />}
         {settings && !water && (
           <Settings

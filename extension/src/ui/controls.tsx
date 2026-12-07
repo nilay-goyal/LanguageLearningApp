@@ -1,5 +1,6 @@
 // Buttons and navigation shared by the onboarding cards and the popup. Values come from the screen files.
 import type { ComponentChildren } from 'preact';
+import { FEATURES } from '../config';
 import { css } from './css';
 import { COLOR, FONT } from './tokens';
 
@@ -142,14 +143,15 @@ export function Dots({ count, index }: { count: number; index: number }) {
   );
 }
 
-export type TabId = 'home' | 'words' | 'journey' | 'quests' | 'wardrobe';
+export type TabId = 'home' | 'words' | 'progress' | 'quests' | 'wardrobe';
 
+/** The tabs people see. At launch: Home, Words, Progress. Quests and Wardrobe return behind their feature flags. */
 export const TABS: { id: TabId; label: string }[] = [
   { id: 'home', label: 'Home' },
   { id: 'words', label: 'Words' },
-  { id: 'journey', label: 'Journey' },
-  { id: 'quests', label: 'Quests' },
-  { id: 'wardrobe', label: 'Wardrobe' },
+  { id: 'progress', label: 'Progress' },
+  ...(FEATURES.quests ? [{ id: 'quests' as const, label: 'Quests' }] : []),
+  ...(FEATURES.wardrobe ? [{ id: 'wardrobe' as const, label: 'Wardrobe' }] : []),
 ];
 
 /** The small orange flower above the active tab. */

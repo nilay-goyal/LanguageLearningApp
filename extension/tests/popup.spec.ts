@@ -12,7 +12,7 @@ import type { Progress } from '../src/progress/types';
 
 declare const chrome: { storage: { local: { set(items: object): Promise<void>; get(key?: string | string[]): Promise<Record<string, any>> } } };
 
-const EXTENSION = resolve('.output/chrome-mv3-dev');
+const EXTENSION = resolve('build/chrome-mv3-dev');
 const DAY = 24 * 3600 * 1000;
 let context: BrowserContext;
 let worker: Worker;
@@ -89,27 +89,24 @@ const tab = (page: Page, id: string) => page.getByTestId(`tab-${id}`).click();
 test('every tab renders, and each is screenshotted', async () => {
   const page = await openPopup();
   await shot(page, 'home');
-  await expect(page.getByTestId('streak')).toHaveText('12 day');
-  await expect(page.getByTestId('minutes')).toHaveText('14/20');
+  await expect(page.getByTestId('streak')).toHaveText('12');
+  await expect(page.getByTestId('minutes')).toHaveText('14 / 20 min');
+  // The nav is three tabs at launch: Quests and Wardrobe are behind their feature flags.
+  await expect(page.getByTestId('tab-quests')).toHaveCount(0);
+  await expect(page.getByTestId('tab-wardrobe')).toHaveCount(0);
 
   await tab(page, 'words');
   await expect(page.getByTestId('words-known')).toHaveText('342');
   await shot(page, 'words');
 
-  await tab(page, 'journey');
-  await expect(page.getByTestId('journey-level')).toHaveText('Level 11');
-  await expect(page.getByTestId('journey-stage')).toHaveText('Sprout');
-  await shot(page, 'journey');
-
-  await tab(page, 'quests');
-  await expect(page.getByTestId('quests-heading')).toContainText('2 quests left today');
-  await shot(page, 'quests');
-
-  await tab(page, 'wardrobe');
-  await shot(page, 'wardrobe');
+  await tab(page, 'progress');
+  await expect(page.getByTestId('progress-level')).toHaveText('Level 11');
+  await expect(page.getByTestId('progress-hours')).toHaveText('7.3');
+  await expect(page.getByTestId('progress-forecast')).toContainText('No subtitles in');
+  await shot(page, 'progress');
 });
 
-test('home: the power button pauses and resumes, and the flower opens the wardrobe', async () => {
+test('home: the power button pauses and resumes', async () => {
   const page = await openPopup();
   const power = page.getByTestId('power');
   await expect(power).toHaveAttribute('aria-pressed', 'true');
@@ -118,16 +115,32 @@ test('home: the power button pauses and resumes, and the flower opens the wardro
   expect((await worker.evaluate(() => chrome.storage.local.get('enabled'))).enabled).toBe(false);
   await power.click();
   await expect(power).toHaveText('On');
-  await page.getByTestId('flower').click();
-  await expect(page.getByTestId('tab-wardrobe-card')).toBeVisible();
+  // No flower, gems or wardrobe on Home.
+  await expect(page.getByTestId('flower')).toHaveCount(0);
+  await expect(page.getByTestId('gems')).toHaveCount(0);
 });
 
-test('home: a day with no streak says so honestly and the ring follows the minutes', async () => {
+test('home: the settings button is a round button', async () => {
+  const page = await openPopup();
+  const box = await page.getByTestId('settings-button').boundingBox();
+  expect(Math.round(box!.width)).toBe(34);
+  expect(Math.round(box!.height)).toBe(34);
+});
+
+test('home: the fading words row goes to Words, and the button opens the service', async () => {
+  const page = await openPopup();
+  await expect(page.getByTestId('fading-row')).toContainText('3');
+  await expect(page.getByTestId('resume')).toContainText('Open Netflix');
+  await page.getByTestId('fading-row').click();
+  await expect(page.getByTestId('tab-words-card')).toBeVisible();
+});
+
+test('home: a day with no streak says so honestly and the bar follows the minutes', async () => {
   const p = seed({ streak: { count: 0, lastDay: null }, secsByDay: {} });
   const page = await openPopup(p);
-  await expect(page.getByText('Today starts a')).toBeVisible();
-  await expect(page.getByTestId('minutes')).toHaveText('0/20');
-  expect(await page.getByTestId('ring').getAttribute('stroke-dasharray')).toMatch(/^0 /);
+  await expect(page.getByText('Start a streak today')).toBeVisible();
+  await expect(page.getByTestId('minutes')).toHaveText('0 / 20 min');
+  await expect(page.getByTestId('ring')).toHaveCSS('width', '0px');
 });
 
 test('how it works: shows once after onboarding, can be reopened with the ? button', async () => {
@@ -163,7 +176,7 @@ test('before onboarding is finished the popup offers to finish it, not Home or H
   // Language, services and level are ticked; the goal and the path are not.
   const done = await page.locator('[data-testid^="finish-row-"]').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-done')));
   expect(done).toEqual(['true', 'true', 'true', 'false']);
-  await expect(page.getByTestId('finish-line')).toHaveText("You're part-way through setup. One quick question and it starts growing.");
+  await expect(page.getByTestId('finish-line')).toHaveText("You're part-way through setup. A few quick questions and you can start watching.");
   await shot(page, 'finish-setup');
   // The button picks onboarding up again, right here in the popup, at the daily goal card.
   await page.getByTestId('finish-button').click();
@@ -171,14 +184,13 @@ test('before onboarding is finished the popup offers to finish it, not Home or H
   await expect(page.getByTestId('card-goal')).toContainText('5/5');
 });
 
-test('words: tap a word to flip it, wilting ones are dashed, and watering three words works', async () => {
+test('words: tap a word to flip it, fading ones are dashed, and reviewing three words works', async () => {
   const page = await openPopup();
   await tab(page, 'words');
   const words = page.getByTestId('word');
   await expect(words).toHaveCount(9);
   await expect(page.locator('[data-testid="word"][data-wilting="true"]')).toHaveCount(3);
-  await expect(page.getByTestId('words-flower')).toHaveAttribute('data-wilting', 'true');
-  await expect(page.getByTestId('water-button')).toContainText('Water 3 wilting words');
+  await expect(page.getByTestId('water-button')).toContainText('Review 3 fading words');
 
   await page.getByRole('button', { name: /^la plage/ }).click();
   await expect(page.getByRole('button', { name: /Means the beach/ })).toBeVisible();
@@ -202,8 +214,7 @@ test('words: tap a word to flip it, wilting ones are dashed, and watering three 
   await expect.poll(async () => (await getProgress()).secsByDay[dayKey(Date.now())]).toBe(14 * 60 + 120);
   const after = await getProgress();
   // Two were passed, one wasn't, so it comes back sooner but nothing is wilting right now.
-  await expect(page.getByTestId('words-flower')).toHaveAttribute('data-wilting', 'false');
-  await expect(page.getByTestId('water-button')).toContainText('All your words are watered');
+  await expect(page.getByTestId('water-button')).toContainText('No words need review');
   await expect(page.getByTestId('water-button')).toBeDisabled();
 });
 
@@ -214,7 +225,7 @@ test('words: with nothing saved it says how to save a word', async () => {
   await expect(page.getByTestId('water-button')).toBeDisabled();
 });
 
-test('quests: a finished quest can be claimed once, and the count and gems follow', async () => {
+test.skip('quests: a finished quest can be claimed once, and the count and gems follow', async () => {
   const page = await openPopup();
   await expect(page.getByTestId('tab-quests')).toHaveAccessibleName(/^Quests ?2$/);
   await tab(page, 'quests');
@@ -228,7 +239,7 @@ test('quests: a finished quest can be claimed once, and the count and gems follo
   await expect(page.getByTestId('quest-goal')).not.toContainText('Claim');
 });
 
-test('quests: the challenge shows this month’s prize and can be claimed when 15 hours are done', async () => {
+test.skip('quests: the challenge shows this month’s prize and can be claimed when 15 hours are done', async () => {
   const page = await openPopup(seed({ challenge: { ...newProgress(Date.now()).challenge, secs: 15 * 3600 } }));
   await tab(page, 'quests');
   await expect(page.getByTestId('challenge-title')).toContainText('Watch 15 hours, win the scarf');
@@ -239,7 +250,7 @@ test('quests: the challenge shows this month’s prize and can be claimed when 1
   expect(p.wearing.neck).toBe('scarf');
 });
 
-test('wardrobe: wear, take off, buy, and learn what is locked', async () => {
+test.skip('wardrobe: wear, take off, buy, and learn what is locked', async () => {
   const page = await openPopup();
   await tab(page, 'wardrobe');
   const message = page.getByTestId('wardrobe-message');
@@ -265,7 +276,7 @@ test('wardrobe: wear, take off, buy, and learn what is locked', async () => {
   await expect(page.getByTestId('item-partyHat')).toContainText('Wearing');
 });
 
-test('journey: the map opens at the current level, with done levels starred and later ones locked', async () => {
+test.skip('journey: the map opens at the current level, with done levels starred and later ones locked', async () => {
   const page = await openPopup();
   await tab(page, 'journey');
   await expect(page.getByTestId('journey-level')).toHaveText('Level 11');
@@ -291,7 +302,7 @@ test('journey: the map opens at the current level, with done levels starred and 
   await expect(page.locator('body')).not.toContainText('leagues');
 });
 
-test('journey: a new learner is on level 1 with the map around them', async () => {
+test.skip('journey: a new learner is on level 1 with the map around them', async () => {
   // Set up but with nothing watched yet.
   const fresh = { ...newProgress(Date.now()), onboarding: { language: 'fr' as const, levelId: 'none', startHour: 0, goalMin: 20, nudge: true, services: ['netflix' as const], step: 7, done: true }, seen: { howItWorks: true } };
   const page = await openPopup(fresh);
@@ -303,7 +314,7 @@ test('journey: a new learner is on level 1 with the map around them', async () =
   await expect(page.getByTestId('level-2')).toHaveAttribute('data-kind', 'next');
 });
 
-test('journey: the progress bar opens the forecast, and a different pace changes only the forecast', async () => {
+test.skip('journey: the progress bar opens the forecast, and a different pace changes only the forecast', async () => {
   const page = await openPopup();
   await tab(page, 'journey');
   await page.getByTestId('journey-forecast').click();
@@ -357,15 +368,16 @@ test('a milestone is shown once, the next time the popup opens, and the Share bu
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByTestId('milestone')).toBeVisible();
   await expect(page.getByTestId('milestone-big')).toHaveText('100 words');
-  await expect(page.getByTestId('milestone-reward')).toHaveText('+50 gems');
+  await expect(page.getByTestId('milestone-sub')).toHaveText('Every one came from a show you watched.');
+  await expect(page.getByTestId('milestone-reward')).toHaveCount(0);
   await shot(page, 'milestone');
   await page.getByTestId('milestone-share').click();
   await expect(page.getByTestId('milestone-share')).toContainText('Copied');
   expect(await page.evaluate(() => (window as unknown as { copied: string }).copied)).toBe('I saved 100 French words from shows I watched.');
-  // Closing shows the next one, then Home.
+  // Closing shows the next one, then Home. Moving up a stage is an ordinary level up, with no flower.
   await page.getByTestId('milestone-continue').click();
-  await expect(page.getByTestId('milestone-big')).toHaveText('Bloom');
-  await expect(page.getByTestId('milestone-sub')).toHaveText('You follow most scenes now. Headphones are waiting in your wardrobe.');
+  await expect(page.getByTestId('milestone-big')).toHaveText('Level 40');
+  await expect(page.getByTestId('milestone-sub')).toHaveText('Scenes get a little harder from here.');
   await page.getByTestId('milestone-close').click();
   await expect(page.getByTestId('milestone')).toHaveCount(0);
   await expect.poll(async () => (await getProgress()).milestones.pending).toEqual([]);
@@ -378,7 +390,7 @@ test('languages: the chip opens the switcher, and switching to a new language se
   const page = await openPopup();
   await page.getByTestId('language-chip').click();
   await expect(page.getByTestId('language-switcher')).toBeVisible();
-  await expect(page.getByTestId('switcher-fr')).toContainText('Lvl 11 · Sprout · 342 words');
+  await expect(page.getByTestId('switcher-fr')).toContainText('Lvl 11 · 342 words');
   await expect(page.getByTestId('switcher-fr')).toContainText('Learning now');
   // The paid plan isn't on yet: no "Add a language" row and no Pro tag.
   await expect(page.getByTestId('switcher-add')).toHaveCount(0);
@@ -400,7 +412,7 @@ test('languages: the chip opens the switcher, and switching to a new language se
   await shot(page, 'pick-language');
   await page.getByTestId('add-next').click();
   await expect(page.getByTestId('switch-dialog')).toContainText('Switch to Spanish?');
-  await expect(page.getByTestId('switch-dialog')).toContainText('Your French level, 342 words and flower are saved, so you can switch back whenever you like.');
+  await expect(page.getByTestId('switch-dialog')).toContainText('Your French level and 342 words are saved, so you can switch back whenever you like.');
   await expect(page.getByTestId('switch-pro')).toHaveCount(0);
   await shot(page, 'switch-dialog');
   await page.getByTestId('switch-confirm').click();
@@ -424,7 +436,7 @@ test('languages: the chip opens the switcher, and switching to a new language se
   // Back to French: it is already set up, so it comes straight back.
   await page.getByTestId('language-chip').click();
   await expect(page.getByTestId('switcher-es')).toContainText('Learning now');
-  await expect(page.getByTestId('switcher-fr')).toContainText('Lvl 11 · Sprout');
+  await expect(page.getByTestId('switcher-fr')).toContainText('Lvl 11');
   await page.getByTestId('switcher-fr').click();
   await expect(page.getByTestId('language-chip')).toContainText('French');
   expect((await worker.evaluate(() => chrome.storage.local.get('activeLanguage'))).activeLanguage).toBe('fr');
@@ -467,24 +479,24 @@ test('each language has its own progress, and the popup follows the language bei
   await page.goto(`chrome-extension://${extensionId}/popup.html?app`);
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByTestId('language-chip')).toContainText('French');
-  await expect(page.getByTestId('streak')).toHaveText('12 day');
+  await expect(page.getByTestId('streak')).toHaveText('12');
 
   // Switching the language changes everything the popup shows, live.
   await worker.evaluate(() => chrome.storage.local.set({ activeLanguage: 'es' }));
   await expect(page.getByTestId('language-chip')).toContainText('Spanish');
-  await expect(page.getByTestId('streak')).toHaveText('3 day');
-  await page.getByTestId('tab-journey').click();
-  await expect(page.getByTestId('journey-level')).toBeVisible();
+  await expect(page.getByTestId('streak')).toHaveText('3');
+  await page.getByTestId('tab-progress').click();
+  await expect(page.getByTestId('progress-level')).toBeVisible();
   await page.getByTestId('tab-words').click();
   await expect(page.getByRole('button', { name: /^la playa/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^la plage/ })).toHaveCount(0);
 
   // An action goes to the language being learned, and the other record is untouched.
-  await page.getByTestId('tab-quests').click();
-  const gemsBefore = (await worker.evaluate(() => chrome.storage.local.get('progress:fr')))['progress:fr'].gems;
-  await page.getByTestId('quest-save').click();
-  await expect.poll(async () => (await worker.evaluate(() => chrome.storage.local.get('progress:es')))['progress:es'].gems).toBe(325);
-  expect((await worker.evaluate(() => chrome.storage.local.get('progress:fr')))['progress:fr'].gems).toBe(gemsBefore);
+  await page.getByTestId('tab-words').click();
+  const savedBefore = (await worker.evaluate(() => chrome.storage.local.get('progress:fr')))['progress:fr'].saved.length;
+  await page.evaluate(() => (globalThis as unknown as { chrome: { runtime: { sendMessage(m: unknown): Promise<unknown> } } }).chrome.runtime.sendMessage({ type: 'subtitle-learning:progress', action: { type: 'save', french: 'la gare', english: 'the station' } }));
+  await expect.poll(async () => (await worker.evaluate(() => chrome.storage.local.get('progress:es')))['progress:es'].saved.some((w: { french: string }) => w.french === 'la gare')).toBe(true);
+  expect((await worker.evaluate(() => chrome.storage.local.get('progress:fr')))['progress:fr'].saved.length).toBe(savedBefore);
 });
 
 test('the developer panel can change the language being learned, and demo data follows it', async () => {

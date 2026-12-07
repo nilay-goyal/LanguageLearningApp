@@ -18,7 +18,7 @@ Run from `extension/` or `api/` (each has its own `package.json`).
 
 - Extension: `npm test` (vitest units), `npm run typecheck`, `npm run build`, `npm run zip`
 - Single unit test: `npx vitest run src/engine/s6r.test.ts` (or `-t "name"`)
-- Build modes (each writes to `extension/.output/chrome-mv3[-mode]`): store `wxt build`; `--mode preview` (accounts, Pro, Settings on; what the user loads to review); `--mode development` (dev panel, `gallery.html?screens`, used by e2e); `--mode tester` (invite-code study, Netflix only)
+- Build modes (each writes to `extension/build/chrome-mv3[-mode]`): store `wxt build`; `--mode preview` (accounts, Pro, Settings on; what the user loads to review); `--mode development` (dev panel, `gallery.html?screens`, used by e2e); `--mode tester` (invite-code study, Netflix only)
 - E2E: `npm run test:e2e` builds development + tester-test then runs Playwright. Run one spec alone, e.g. `npx playwright test tests/extension.spec.ts`; the Netflix spec is large, so run it in shards. A full parallel run gets killed for low memory. `accounts.spec.ts` needs the preview build.
 - `tsc` needs the last WXT build to have been `development`, because WXT regenerates page types per mode.
 - API: `npm test`, `npm run typecheck`, `npm run dev` (wrangler). `npm run deploy` and the remote D1 schema apply are only done on the user's explicit go-ahead. Admin and analysis helpers are in `api/scripts/` and `api/eval/`.

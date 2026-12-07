@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 
 declare const chrome: { storage: { local: { get(key?: string | string[]): Promise<Record<string, any>> } } };
 
-const EXTENSION = resolve('.output/chrome-mv3-dev');
+const EXTENSION = resolve('build/chrome-mv3-dev');
 let context: BrowserContext;
 let worker: Worker;
 let profile: string;
@@ -48,7 +48,7 @@ test('installing opens no page: onboarding waits for the first click on the icon
   expect(context.pages().some((p) => p.url().includes('onboarding'))).toBe(false);
 });
 
-test('walks all six cards and saves each answer', async () => {
+test('walks all five cards and saves each answer', async () => {
   const page = await openOnboarding();
 
   await expect(card(page, 'hook')).toBeVisible();
@@ -69,14 +69,18 @@ test('walks all six cards and saves each answer', async () => {
 
   await expect(card(page, 'services')).toBeVisible();
   await shot(page, 'services');
-  // Netflix and Prime Video start ticked; YouTube is drawn as coming soon and can't be picked.
+  // Netflix and Prime Video start ticked. YouTube is a beta: it can be picked and says so.
   await expect(page.getByTestId('service-netflix')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('service-prime')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByTestId('service-crave')).toHaveAttribute('aria-pressed', 'false');
-  // aria-disabled tells screen readers it can't be picked, so Playwright needs force to press it.
-  await page.getByTestId('service-youtube').click({ force: true });
+  await expect(page.getByTestId('service-youtube')).toContainText('Beta');
+  await page.getByTestId('service-youtube').click();
+  await expect(page.getByTestId('service-youtube')).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('service-youtube').click();
   await expect(page.getByTestId('service-youtube')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByTestId('service-youtube')).toContainText('Coming soon');
+  // A service that is on the way records the tap and says so, and changes nothing else.
+  await page.getByTestId('service-soon-disney').click();
+  await expect(page.getByTestId('service-note')).toHaveText("We'll let you know");
   await page.getByTestId('service-crave').click();
   await page.getByTestId('service-prime').click();
   await expect(page.getByTestId('service-prime')).toHaveAttribute('aria-pressed', 'false');
@@ -102,7 +106,7 @@ test('walks all six cards and saves each answer', async () => {
   await expect.poll(() => page.isClosed(), { timeout: 5000 }).toBe(true);
   const saved = await progress();
   expect(saved.onboarding).toMatchObject({ language: 'fr', levelId: 'basic', startHour: 80, goalMin: 30, nudge: false, services: ['netflix', 'crave'], step: 6, done: true });
-  expect(saved.waitlist).toEqual(['it', 'ja']);
+  expect(saved.waitlist).toEqual(['it', 'ja', 'svc:disney']);
 });
 
 test('back goes to the earlier card and keeps the answers', async () => {

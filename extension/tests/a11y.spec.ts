@@ -12,7 +12,7 @@ import { closeInstallTab } from './fakeNetflix';
 
 declare const chrome: { storage: { local: { set(items: object): Promise<void> } } };
 
-const EXTENSION = resolve('.output/chrome-mv3-dev');
+const EXTENSION = resolve('build/chrome-mv3-dev');
 const DAY = 24 * 3600 * 1000;
 let context: BrowserContext;
 let worker: Worker;
@@ -80,7 +80,7 @@ test('onboarding cards have no accessibility violations', async () => {
 test('popup tabs have no accessibility violations', async () => {
   const page = await popup();
   const found: Record<string, unknown> = {};
-  for (const id of ['home', 'words', 'journey', 'quests', 'wardrobe']) {
+  for (const id of ['home', 'words', 'progress']) {
     await page.getByTestId(`tab-${id}`).click();
     found[id] = await scan(page);
   }
@@ -107,16 +107,15 @@ test('the popup can be used from the keyboard alone', async () => {
   await expect(page.getByTestId('tab-words')).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('tab-words-card')).toBeVisible();
+  await page.getByTestId('tab-words').focus();
   await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Tab');
-  await expect(page.getByTestId('tab-wardrobe')).toBeFocused();
+  await expect(page.getByTestId('tab-progress')).toBeFocused();
   await page.keyboard.press('Space');
-  await expect(page.getByTestId('tab-wardrobe-card')).toBeVisible();
-  // An item can be tried on with Enter.
-  await page.getByTestId('item-sunglasses').focus();
+  await expect(page.getByTestId('tab-progress-card')).toBeVisible();
+  // The pace for the forecast can be changed with the keyboard.
+  await page.getByTestId('pace-30').focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('wardrobe-message')).toHaveText('Looking good!');
+  await expect(page.getByTestId('pace-30')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('the onboarding can be finished from the keyboard alone', async () => {
@@ -151,10 +150,8 @@ test('the new popup screens have no accessibility violations', async () => {
   const words = Object.fromEntries([wordRec('un truc', 'a thing', 35, 0.3), wordRec('la plage', 'the beach', 3, 2), wordRec('génial', 'brilliant', 18, 7)]);
 
   let page = await popup({ ...seed, words });
-  await page.getByTestId('tab-journey').click();
-  found.journey = await scan(page);
-  await page.getByTestId('journey-forecast').click();
-  found.forecast = await scan(page);
+  await page.getByTestId('tab-progress').click();
+  found.progress = await scan(page);
   await page.getByTestId('tab-words').click();
   await page.getByTestId('view-list').click();
   found.wordList = await scan(page);

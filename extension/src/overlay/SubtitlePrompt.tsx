@@ -1,4 +1,4 @@
-// "Turn on English subtitles" (V8SubtitlePrompt.dc.html): a card over the video on services where the extension
+// "Turn on English subtitles" (V18_10_Subtitles.dc.html): a card over the video on services where the extension
 // can't switch the subtitle track itself (Prime Video, Crave). It points at the player's subtitle menu with a
 // drawing of it, and stops coming back once English subtitles have been seen. It lives inside the caption
 // layer's shadow root, so the service's styles can't reach it.
@@ -33,15 +33,6 @@ export function SubtitlePrompt({ service, onOn, onLater }: SubtitlePromptProps) 
 
       <div role="dialog" aria-label="Turn on English subtitles" data-testid="subtitle-prompt" style={css({ position: 'absolute', left: 28, top: 28, width: 340, background: COLOR.cream, color: COLOR.ink, borderRadius: 28, padding: '20px 20px 18px', boxSizing: 'border-box', fontFamily: FONT.body, textAlign: 'left', lineHeight: 'normal', pointerEvents: 'auto' })}>
         <div style={css({ display: 'flex', gap: 12, alignItems: 'flex-start' })}>
-          <svg width="58" height="58" viewBox="0 0 120 120" aria-hidden="true" style={css({ flex: 'none' })}>
-            <g fill={COLOR.ink} stroke={COLOR.ink} stroke-width="5"><circle cx="60" cy="32" r="26" /><circle cx="88" cy="60" r="26" /><circle cx="60" cy="88" r="26" /><circle cx="32" cy="60" r="26" /></g>
-            <g fill={COLOR.tangerine}><circle cx="60" cy="32" r="26" /><circle cx="88" cy="60" r="26" /><circle cx="60" cy="88" r="26" /><circle cx="32" cy="60" r="26" /><circle cx="60" cy="60" r="31" /></g>
-            <circle cx="49" cy="56" r="7.5" fill={COLOR.white} stroke={COLOR.ink} stroke-width="2" /><circle cx="50.5" cy="57" r="3.6" fill={COLOR.ink} />
-            <circle cx="71" cy="56" r="7.5" fill={COLOR.white} stroke={COLOR.ink} stroke-width="2" /><circle cx="72.5" cy="57" r="3.6" fill={COLOR.ink} />
-            <path d="M51 70 Q60 78 69 70" stroke={COLOR.ink} stroke-width="2.6" fill="none" stroke-linecap="round" />
-            <circle cx="41" cy="69" r="4" fill={COLOR.pink} /><circle cx="79" cy="69" r="4" fill={COLOR.pink} />
-            <g transform="rotate(-12 64 20)"><ellipse cx="64" cy="20" rx="30" ry="11" fill={COLOR.ink} /><circle cx="67" cy="8" r="4" fill={COLOR.ink} /></g>
-          </svg>
           <div>
             <div style={css({ fontFamily: FONT.display, fontSize: 22, fontWeight: 700, lineHeight: 1.1, letterSpacing: '-0.5px' })}>Turn on English subtitles</div>
             <div style={css({ fontSize: 13, lineHeight: 1.4, marginTop: 6 })}>{service} keeps them off by default. Open the speech-bubble menu and pick <b>English</b>. We take it from there.</div>

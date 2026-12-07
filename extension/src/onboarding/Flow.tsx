@@ -1,20 +1,18 @@
-// The onboarding flow: five cards (six with the sign-up card, which only builds with accounts on), one question
+// The onboarding flow: five cards, one question
 // each. It runs inside the toolbar popup, the first time someone clicks the icon. Each answer is saved as you go, with
 // how far you got, so closing the popup part-way keeps what you picked and "Finish setting up" can pick it up at the
 // next card. Answers belong to the language chosen on the second card, and that language becomes the one being learned.
 import { useEffect, useState } from 'preact/hooks';
-import { saveAccount, signInStandIn } from '../account';
-import { ACCOUNTS_ENABLED } from '../config';
-import { ACTIVE_LANGUAGE_KEY, DEFAULT_LANGUAGE, LANGUAGE_INFO, type Language } from '../languages';
+import { ACTIVE_LANGUAGE_KEY, DEFAULT_LANGUAGE, type Language } from '../languages';
 import type { ServiceId } from '../platforms/types';
 import { DEFAULT_GOAL_MIN, DEFAULT_SERVICES, loadActiveLanguage, loadProgress, sendAction } from '../progress';
 import type { Onboarding as OnboardingAnswers } from '../progress/types';
 import { COLOR } from '../ui';
-import { GoalCard, HookCard, LanguageCard, LevelCard, ServicesCard, SignUpCard } from './cards';
+import { GoalCard, HookCard, LanguageCard, LevelCard, ServicesCard } from './cards';
 import { LEVEL_START_HOURS } from './projection';
 
-/** The last card: the sign-up card exists only when accounts do. */
-export const LAST_CARD = ACCOUNTS_ENABLED ? 6 : 5;
+/** The last card. Sign-up is not part of onboarding: data stays on this computer until accounts exist. */
+export const LAST_CARD = 5;
 
 export interface OnboardingFlowProps {
   /** The card to start on (1 to the last). */
@@ -30,7 +28,6 @@ export function OnboardingFlow({ startAt = 1, onFinished }: OnboardingFlowProps)
   const [levelId, setLevelId] = useState('few');
   const [minutes, setMinutes] = useState(DEFAULT_GOAL_MIN);
   const [nudge, setNudge] = useState(true);
-  const [mode, setMode] = useState<'up' | 'in'>('up');
 
   // The page behind the cards is cream, so the rounded corners don't show another colour.
   useEffect(() => {
@@ -92,6 +89,7 @@ export function OnboardingFlow({ startAt = 1, onFinished }: OnboardingFlowProps)
             void save({ services, step: 3 });
             go(4);
           }}
+          onInterest={(id) => void sendAction({ type: 'interestService', id }, language)}
         />
       )}
       {card === 4 && (
@@ -115,25 +113,8 @@ export function OnboardingFlow({ startAt = 1, onFinished }: OnboardingFlowProps)
           onBack={() => go(4)}
           onNext={() => {
             void save({ goalMin: minutes, nudge, step: 5 });
-            // With accounts the next card asks them to sign in; without, that was the last question.
-            if (ACCOUNTS_ENABLED) go(6);
-            else void finish();
+            void finish();
           }}
-        />
-      )}
-      {card === 6 && ACCOUNTS_ENABLED && (
-        <SignUpCard
-          languageName={LANGUAGE_INFO[language].name}
-          minutes={minutes}
-          mode={mode}
-          onMode={setMode}
-          // A stand-in until real Google sign-in exists: it makes an account on this computer.
-          onContinue={(method) =>
-            void (async () => {
-              await saveAccount(signInStandIn(method, Date.now()));
-              await finish();
-            })()
-          }
         />
       )}
     </main>

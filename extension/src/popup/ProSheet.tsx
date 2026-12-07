@@ -89,7 +89,7 @@ export function AddLanguage({ mode = 'add', learning, picked, onPick, onBack, on
   const chosen = LANGUAGES.find((l) => l.code === picked);
   const adding = mode === 'add';
   return (
-    <section data-testid="add-language" className="on-dark" style={css({ position: 'absolute', inset: 0, boxSizing: 'border-box', background: COLOR.cobalt, color: COLOR.white, borderRadius: 24, padding: 22, display: 'flex', flexDirection: 'column', fontFamily: FONT.body, overflow: 'hidden' })}>
+    <section data-testid="add-language" className="on-dark" style={css({ position: 'absolute', inset: 0, boxSizing: 'border-box', background: COLOR.cobalt, color: COLOR.white, borderRadius: 0, padding: 22, display: 'flex', flexDirection: 'column', fontFamily: FONT.body, overflow: 'hidden' })}>
       <TopBar step={1} total={2} onBack={onBack} tone={BLUE_TONE} />
       <h1 style={css({ margin: '20px 0 6px', fontFamily: FONT.display, fontWeight: 600, fontSize: 32, lineHeight: 1.05, letterSpacing: '-1px' })}>{adding ? 'Add a language' : 'Switch language'}</h1>
       <p style={css({ margin: '0 0 14px', fontSize: 14, lineHeight: 1.4 })}>{adding ? 'Your goal and streak stay as they are. The new language gets its own flower.' : 'Your level, words and flower for the language you leave are saved.'}</p>

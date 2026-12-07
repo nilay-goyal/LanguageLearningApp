@@ -26,6 +26,7 @@ Each service has a date checked, because these sites change without notice.
 - **Ads:** `#movie_player` gets the class `ad-showing`.
 - **Navigation:** single-page; the video id (`?v=`) changes without a reload. Shorts and the home page are not watch pages.
 - **Episode id sent to the translator:** `yt:<video id>`. "Resume" saves `https://www.youtube.com/watch?v=<id>`.
+- **2026-12-01 automated check:** the dev build loaded on a real watch page in Playwright's Chromium (headless). The extension started, switched the player's caption setting to English and the video played, but YouTube answered every `/api/timedtext` request with an empty 200 (no caption file), so no captions reached the extension and nothing was drawn. This is probably YouTube treating the automated browser differently; it has not been tried in a normal signed-in Chrome. It ships as a beta ("some videos"). If real Chrome also gets no captions, switch it back to "Coming soon".
 - **Not verified yet:** a full watched video in the real browser, seeking, ads on a video with ads, embedded players.
 
 ## Prime Video (built, checked 2026-11-07 on primevideo.com, not yet watched end to end)

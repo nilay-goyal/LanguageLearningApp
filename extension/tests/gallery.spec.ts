@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-const EXTENSION = resolve('.output/chrome-mv3-dev');
+const EXTENSION = resolve('build/chrome-mv3-dev');
 let context: BrowserContext;
 let profile: string;
 

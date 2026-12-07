@@ -1,6 +1,7 @@
-// The end-of-episode card (design/handoff/screens/EndCard.dc.html): how today went, an estimate of how much of
-// the French you already knew, a quick check on a word from the episode, and a rating that nudges the pace.
-// It sits over the credits and dismisses itself. It lives in the caption layer's shadow root.
+// The end-of-episode card (V18_12_EndCard.dc.html): how today went, an estimate of how much of the language you
+// already knew, a quick check on a word from the episode, and a rating that nudges the pace. It sits over the
+// credits at the top right, clear of the bottom of the player where the service's own "Next episode" and "Skip"
+// buttons are, and goes away by itself or with the close button. It lives in the caption layer's shadow root.
 import { COLOR, css, FONT } from '../ui';
 
 export type Rating = 'easy' | 'right' | 'hard';
@@ -15,8 +16,6 @@ export interface EndCardProps {
   streak: number | null;
   /** Minutes still to go to today's goal, shown when it isn't done. */
   toGoal: number;
-  /** Gems just paid for finishing the day's goal. */
-  gems: number;
   understood: { pct: number; delta: number | null } | null;
   quiz: { french: string; answers: string[]; correct: string } | null;
   picked: string | null;
@@ -24,12 +23,17 @@ export interface EndCardProps {
   rating: Rating;
   onPick(answer: string): void;
   onRate(rating: Rating): void;
+  /** The close button: dismiss the card. */
+  onClose(): void;
 }
 
 const WIDTH = 372;
 const EDGE = 18;
 /** The card needs about this much height for everything. Shorter pictures scale it down. */
 const NATURAL_HEIGHT = 400;
+/** The strip along the bottom the card never enters: the service's own Next episode and Skip buttons, and its controls. */
+const KEEP_CLEAR_BOTTOM = 190;
+const MIN_SCALE = 0.6;
 
 const RATINGS: [Rating, string][] = [['easy', 'Too easy'], ['right', 'Just right'], ['hard', 'Too hard']];
 
@@ -40,10 +44,10 @@ export function deltaText(delta: number | null): string {
   return `${delta > 0 ? 'up' : 'down'} ${Math.abs(delta)} since last week`;
 }
 
-export function EndCard({ language, box, headline, minutes, streak, toGoal, gems, understood, quiz, picked, feedback, rating, onPick, onRate }: EndCardProps) {
+export function EndCard({ language, box, headline, minutes, streak, toGoal, understood, quiz, picked, feedback, rating, onPick, onRate, onClose }: EndCardProps) {
   const width = Math.min(WIDTH, box.width - 2 * EDGE);
-  const height = Math.max(NATURAL_HEIGHT, box.height - 2 * EDGE);
-  const scale = Math.min(1, (box.height - 2 * EDGE) / NATURAL_HEIGHT);
+  const height = NATURAL_HEIGHT;
+  const scale = Math.max(MIN_SCALE, Math.min(1, (box.height - EDGE - KEEP_CLEAR_BOTTOM) / NATURAL_HEIGHT));
   const chip = { height: 40, borderRadius: 999, padding: '0 14px', fontFamily: FONT.body, fontSize: 13, fontWeight: 600 };
 
   return (
@@ -54,21 +58,15 @@ export function EndCard({ language, box, headline, minutes, streak, toGoal, gems
       style={css({ position: 'absolute', right: EDGE, top: EDGE, width, height, transform: scale < 1 ? `scale(${scale})` : undefined, transformOrigin: 'top right', background: COLOR.lilac, color: COLOR.ink, borderRadius: 30, padding: '20px 20px 18px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', fontFamily: FONT.body, textAlign: 'left', lineHeight: 'normal', pointerEvents: 'auto' })}
     >
       <div style={css({ display: 'flex', alignItems: 'center', gap: 12 })}>
-        <svg width="54" height="54" viewBox="0 0 54 54" aria-hidden="true" style={css({ flex: 'none' })}>
-          <g fill={COLOR.sun} stroke={COLOR.ink} stroke-width="2"><circle cx="27" cy="11" r="10" /><circle cx="40.9" cy="19" r="10" /><circle cx="40.9" cy="35" r="10" /><circle cx="27" cy="43" r="10" /><circle cx="13.1" cy="35" r="10" /><circle cx="13.1" cy="19" r="10" /></g>
-          <circle cx="27" cy="27" r="13" fill={COLOR.sun} />
-          <path d="M21 25 Q23 22 25 25 M29 25 Q31 22 33 25" stroke={COLOR.ink} stroke-width="2" fill="none" stroke-linecap="round" />
-          <path d="M22 31 Q27 36 32 31" stroke={COLOR.ink} stroke-width="2" fill="none" stroke-linecap="round" />
-        </svg>
         <div style={css({ flex: 1 })}>
           <div data-testid="end-headline" style={css({ fontFamily: FONT.display, fontSize: 24, fontWeight: 700, letterSpacing: '-0.5px', lineHeight: 1.05 })}>{headline}</div>
           <div data-testid="end-summary" style={css({ fontSize: 13, marginTop: 2 })}>
             +{minutes} min · {streak !== null ? <>streak now <b>{streak} {streak === 1 ? 'day' : 'days'}</b></> : `${toGoal} min to your goal`}
           </div>
         </div>
-        {gems > 0 && (
-          <span data-testid="end-gems" style={css({ background: COLOR.ink, color: COLOR.sun, borderRadius: 999, padding: '6px 10px', fontSize: 12, fontWeight: 700 })}>+{gems} gems</span>
-        )}
+        <button type="button" data-testid="end-close" aria-label="Close" onClick={onClose} style={css({ flex: 'none', alignSelf: 'flex-start', width: 36, height: 36, borderRadius: '50%', border: 'none', background: 'rgba(18,18,18,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', padding: 0 })}>
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke={COLOR.ink} stroke-width="2" stroke-linecap="round" /></svg>
+        </button>
       </div>
 
       {understood && (
@@ -105,7 +103,7 @@ export function EndCard({ language, box, headline, minutes, streak, toGoal, gems
       )}
 
       <div style={css({ marginTop: 'auto', display: 'flex', alignItems: 'center', gap: 6 })}>
-        <span style={css({ fontSize: 12, fontWeight: 600, marginRight: 2 })}>This episode was</span>
+        <span style={css({ fontSize: 12, fontWeight: 600, marginRight: 2, whiteSpace: 'nowrap' })}>This episode was</span>
         {RATINGS.map(([id, label]) => (
           <button
             key={id}
@@ -113,7 +111,7 @@ export function EndCard({ language, box, headline, minutes, streak, toGoal, gems
             data-testid={`rate-${id}`}
             aria-pressed={rating === id ? 'true' : 'false'}
             onClick={() => onRate(id)}
-            style={css({ height: 34, borderRadius: 999, padding: '0 10px', fontFamily: FONT.body, fontSize: 12, fontWeight: 600, cursor: 'pointer', ...(rating === id ? { background: COLOR.ink, color: COLOR.white, border: 'none' } : { background: 'transparent', color: COLOR.ink, border: '1.5px solid rgba(18,18,18,0.35)' }) })}
+            style={css({ height: 34, borderRadius: 999, padding: '0 9px', whiteSpace: 'nowrap', fontFamily: FONT.body, fontSize: 12, fontWeight: 600, cursor: 'pointer', ...(rating === id ? { background: COLOR.ink, color: COLOR.white, border: 'none' } : { background: 'transparent', color: COLOR.ink, border: '1.5px solid rgba(18,18,18,0.35)' }) })}
           >
             {label}
           </button>

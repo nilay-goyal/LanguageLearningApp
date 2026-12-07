@@ -9,7 +9,7 @@ export interface LanguageRow {
   code: Language;
   short: string;
   name: string;
-  /** "Lvl 11 · Sprout · 342 words". */
+  /** "Lvl 11 · 342 words". */
   meta: string;
   color: string;
   active: boolean;
@@ -53,7 +53,7 @@ export interface LanguageSwitcherProps {
 
 export function LanguageSwitcher({ rows, accounts, free, canSwitch, onPick, onDone, onAdd, onSwitch }: LanguageSwitcherProps) {
   const ref = useDialog(onDone);
-  const note = free ? 'The free plan learns one language at a time. Pro learns several at once.' : 'One streak for all of them. Each has its own flower.';
+  const note = free ? 'The free plan learns one language at a time. Pro learns several at once.' : 'One streak for all of them. Each keeps its own progress.';
   return (
     <div style={css({ position: 'absolute', inset: 0 })}>
       <div aria-hidden="true" style={scrim(0.5)} onClick={onDone} />
@@ -121,7 +121,7 @@ export interface SwitchDialogProps {
 
 export function SwitchDialog({ from, to, accounts, onSwitch, onPro, onCancel }: SwitchDialogProps) {
   const ref = useDialog(onCancel);
-  const saved = `Your ${from.name} level, ${from.words} words and flower are saved, so you can switch back whenever you like.`;
+  const saved = `Your ${from.name} level and ${from.words} words are saved, so you can switch back whenever you like.`;
   const circle = (c: { short: string; color: string }) => (
     <span aria-hidden="true" style={css({ width: 54, height: 54, borderRadius: '50%', background: c.color, border: `2px solid ${COLOR.ink}`, boxSizing: 'border-box', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: FONT.display, fontSize: 17, fontWeight: 700 })}>{c.short}</span>
   );

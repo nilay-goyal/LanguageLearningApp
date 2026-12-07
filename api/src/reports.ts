@@ -18,7 +18,11 @@ const ReportSchema = z.object({
 
 /** Different testers who must report a unit before it is hidden for everyone. */
 export const SUPPRESS_AFTER_TESTERS = 2;
+/** The public all file under one id, so their own count of reports of one unit is what hides it. */
+export const SUPPRESS_AFTER_PUBLIC = 3;
 const MAX_REPORTS_PER_DAY = 200;
+/** One shared allowance for everyone using the public version. Each address is also limited by the rate limiter. */
+const MAX_PUBLIC_REPORTS_PER_DAY = 5000;
 const DAY_MS = 24 * 3600 * 1000;
 
 export type ReportResult = { ok: true; suppressed: boolean } | { ok: false; status: 400 | 429 };
@@ -34,7 +38,7 @@ export async function storeReport(db: D1Database, tester: Tester, input: unknown
     .prepare('SELECT COUNT(*) AS n FROM reports WHERE tester = ? AND at > ?')
     .bind(tester.id, now - DAY_MS)
     .first<number>('n');
-  if ((today ?? 0) >= MAX_REPORTS_PER_DAY) return { ok: false, status: 429 };
+  if ((today ?? 0) >= (tester.public ? MAX_PUBLIC_REPORTS_PER_DAY : MAX_REPORTS_PER_DAY)) return { ok: false, status: 429 };
 
   await db
     .prepare('INSERT INTO reports (tester, at, lang, video, hash, unit_start, unit_end, tier, french, english, hour, version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -45,7 +49,11 @@ export async function storeReport(db: D1Database, tester: Tester, input: unknown
     .prepare('SELECT COUNT(DISTINCT tester) AS n FROM reports WHERE lang = ? AND video = ? AND hash = ? AND unit_start = ? AND unit_end = ?')
     .bind(r.lang, r.video, r.hash, r.start, r.end)
     .first<number>('n');
-  const suppressed = (testers ?? 0) >= SUPPRESS_AFTER_TESTERS;
+  const publicReports = await db
+    .prepare("SELECT COUNT(*) AS n FROM reports WHERE tester = 'public' AND lang = ? AND video = ? AND hash = ? AND unit_start = ? AND unit_end = ?")
+    .bind(r.lang, r.video, r.hash, r.start, r.end)
+    .first<number>('n');
+  const suppressed = (testers ?? 0) >= SUPPRESS_AFTER_TESTERS || (publicReports ?? 0) >= SUPPRESS_AFTER_PUBLIC;
   if (suppressed) {
     await db
       .prepare('INSERT OR IGNORE INTO suppressed (version, lang, video, hash, unit_start, unit_end) VALUES (?, ?, ?, ?, ?, ?)')

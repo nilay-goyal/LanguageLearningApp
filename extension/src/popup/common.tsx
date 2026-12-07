@@ -7,7 +7,7 @@ export function Card({ background, color = COLOR.ink, children, testId }: { back
   return (
     <section
       data-testid={testId}
-      style={css({ width: 360, height: 600, boxSizing: 'border-box', background, borderRadius: 24, position: 'relative', overflow: 'hidden', fontFamily: FONT.body, color })}
+      style={css({ width: 360, height: 600, boxSizing: 'border-box', background, borderRadius: 0, position: 'relative', overflow: 'hidden', fontFamily: FONT.body, color })}
     >
       {children}
     </section>

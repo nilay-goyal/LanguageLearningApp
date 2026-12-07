@@ -12,3 +12,9 @@ MODEL = "gpt-6.1-terra"
 binding = "DB"
 database_name = "subtitle-learning"
 database_id = "f8663b32-4f5d-4527-9bb6-edc5b040b26b"
+
+# Stops one address from flooding the public API. It only counts requests; nothing is stored.
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 120, period = 60 }

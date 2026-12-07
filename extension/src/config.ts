@@ -21,8 +21,21 @@ export const IS_TESTER = MODE === 'tester' || MODE === 'tester-test';
  */
 export const ACCOUNTS_ENABLED = MODE === 'preview';
 
-/** The website, once there is one. Terms and Privacy open it; until then the links are empty and do nothing. */
-export const SITE_URL = '';
+/**
+ * Features that exist in the code but are not part of the launch. All are off in every build except where noted,
+ * so they stay out of the screens and the navigation. Turn one on here when it is ready to ship.
+ * `pro` (accounts, the paid plan, the Pro sheet, extra languages) is on only in the preview build, so it can still be reviewed.
+ */
+export const FEATURES = {
+  quests: false,
+  wardrobe: false,
+  monsters: false,
+  currencies: false,
+  friends: false,
+  pro: ACCOUNTS_ENABLED,
+} as const;
+
+
 
 /** The translation service. The address is public: it holds no secret. */
 export const API_URL = 'https://subtitle-learning-api.subtitle-learning-api.workers.dev';

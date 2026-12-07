@@ -1,5 +1,5 @@
 node_modules/
-.output/
+build/
 .wxt/
 dist/
 .dev.vars
@@ -18,7 +18,8 @@ playwright-report/
 .wrangler/
 api/eval/data/
 
-.output-test/
+build-test/
 
 # Planner output, regenerated each time
 PLAN.md
+.gstack/

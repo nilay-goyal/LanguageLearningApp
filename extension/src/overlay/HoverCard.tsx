@@ -36,6 +36,8 @@ export interface HoverProps {
   onKnow(): void;
   onEasier(): void;
   onHarder(): void;
+  /** The Report link: this translation looks wrong. */
+  onReport(): void;
   onEnter(): void;
   onLeave(): void;
 }
@@ -63,7 +65,7 @@ export function cardPlace(anchor: HoverState['anchor'], box: { width: number; he
   return room >= CARD_HEIGHT_ESTIMATE + 60 ? { left, bottom: box.height - anchor.top + GAP } : { left, top: anchor.bottom + GAP };
 }
 
-export function HoverLayer({ state, box, mini, onSpeak, onSave, onKnow, onEasier, onHarder, onEnter, onLeave }: HoverProps) {
+export function HoverLayer({ state, box, mini, onSpeak, onSave, onKnow, onEasier, onHarder, onReport, onEnter, onLeave }: HoverProps) {
   const { unit, lookup } = state;
   const loaded = typeof lookup === 'object';
   const place = cardPlace(state.anchor, box);
@@ -99,13 +101,6 @@ export function HoverLayer({ state, box, mini, onSpeak, onSave, onKnow, onEasier
         onMouseLeave={onLeave}
         style={css({ position: 'absolute', ...place, width: CARD_WIDTH, background: COLOR.cream, color: COLOR.ink, borderRadius: 28, padding: '18px 18px 16px', boxSizing: 'border-box', fontFamily: FONT.body, textAlign: 'left', lineHeight: 'normal', pointerEvents: 'auto' })}
       >
-        <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style={css({ position: 'absolute', right: -22, top: -26, pointerEvents: 'none' })}>
-          <g fill={COLOR.purple} stroke={COLOR.ink} stroke-width="2"><circle cx="32" cy="16" r="13" /><circle cx="48" cy="32" r="13" /><circle cx="32" cy="48" r="13" /><circle cx="16" cy="32" r="13" /></g>
-          <circle cx="32" cy="32" r="14" fill={COLOR.purple} />
-          <circle cx="27" cy="30" r="2.6" fill={COLOR.ink} /><circle cx="37" cy="30" r="2.6" fill={COLOR.ink} />
-          <path d="M28 37 Q32 40 36 37" stroke={COLOR.ink} stroke-width="2" fill="none" stroke-linecap="round" />
-        </svg>
-
         <div style={css({ display: 'flex', alignItems: 'baseline', gap: 10 })}>
           <span lang={state.language} data-testid="hover-french" style={css({ fontFamily: FONT.display, fontSize: 34, fontWeight: 700, letterSpacing: '-1px' })}>{unit.french}</span>
           <span data-testid="hover-ipa" style={css({ fontSize: 13, opacity: 0.7 })}>{loaded ? lookup.ipa : ''}</span>
@@ -128,6 +123,11 @@ export function HoverLayer({ state, box, mini, onSpeak, onSave, onKnow, onEasier
           </button>
           <button type="button" data-testid="know" onClick={onKnow} style={css({ ...roundButton, border: `1.5px solid ${COLOR.ink}`, background: 'transparent', color: COLOR.ink })}>
             I know it <span style={css(hint)}>K</span>
+          </button>
+        </div>
+        <div style={css({ display: 'flex', justifyContent: 'center', marginTop: 4 })}>
+          <button type="button" data-testid="report" onClick={onReport} style={css({ minHeight: 32, padding: '0 10px', border: 'none', background: 'transparent', color: COLOR.ink, fontFamily: FONT.body, fontSize: 12, fontWeight: 600, textDecoration: 'underline', cursor: 'pointer' })}>
+            Report <span style={css({ fontWeight: 500, opacity: 0.8 })}>R</span>
           </button>
         </div>
       </div>
